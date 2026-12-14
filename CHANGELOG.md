@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.99
+
+- Align the bundled MediaSeed workspace and browser-extension guide with the Hub header and footer. Both views show the running app version and link back to the configured Hub.
+
 ## 0.6.98
 
 - Combine installed applications and installation options on the Apps page. Existing setup links continue to work.
