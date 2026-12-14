@@ -82,3 +82,14 @@ def test_all_core_docker_copy_inputs_survive_legacy_source_normalization(tmp_pat
             assert target in names or any(row.startswith(target + "/") for row in names), name
         assert "mediahub-source/docker/bundled/source-manifest.json" in names
         assert "mediahub-source/docker/runtime-scripts/prepare_local_apps.py" in names
+
+
+def test_bundled_vpn_login_and_workspace_share_the_running_version():
+    assets = Path(__file__).parents[1] / "docker/bundled/mediavpn/mediavpn/static"
+    html = (assets / "index.html").read_text()
+    for section in ('class="login-foot"', 'class="hub-foot"'):
+        panel = html.split(section, 1)[1].split("</span>", 1)[0]
+        assert panel.endswith("<span data-app-version>MediaVPN")
+    script = (assets / "app.js").read_text()
+    assert "fetch('/healthz'" in script
+    assert "querySelectorAll('[data-app-version]')" in script

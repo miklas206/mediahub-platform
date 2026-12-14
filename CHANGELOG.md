@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.101
+
+- Read the login panel version of bundled MediaVPN from the same health response as the workspace footer.
+
 ## 0.6.100
 
 - Show app names during setup and identify links that open Plex, Jellyfin and FjordHub in a new tab. Pass the selected language to the independent dashboard and package interfaces.
