@@ -83,8 +83,8 @@ globalThis.MediaSeedPackets = (() => {
     }
     return {update(down, up, verified) {
       const measured = verified && [down, up].every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0);
-      updateLane(lanes[0], measured ? count(down) : 0, !measured);
-      updateLane(lanes[1], measured ? count(up) : 0, !measured);
+      updateLane(lanes[0], measured ? count(down) : 0, !measured || down === 0);
+      updateLane(lanes[1], measured ? count(up) : 0, !measured || up === 0);
       resize();
     }};
   }

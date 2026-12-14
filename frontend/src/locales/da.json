@@ -1,4 +1,10 @@
 {
+  "Enable /dev/net/tun for the MediaHub host or LXC, then retry MediaVPN.": "Giv MediaHub-værten eller LXC adgang til /dev/net/tun, og prøv MediaVPN igen.",
+  "Free space on the MediaHub system disk and retry.": "Frigør plads på MediaHubs systemdisk, og prøv igen.",
+  "Start Linux Docker and install Compose v2, then retry.": "Start Docker på Linux, installér Compose v2, og prøv igen.",
+  "Select writable storage with free space and retry.": "Vælg en skrivbar mappe med ledig plads, og prøv igen.",
+  "Check folder access for app user 1000 and group 1000, then retry.": "Kontrollér mappens rettigheder for appbruger 1000 og gruppe 1000, og prøv igen.",
+  "Selected storage is unavailable; reconnect its disk or NAS first": "Det valgte lager er utilgængeligt. Tilslut disken eller NAS igen.",
   "Running · not ready": "Kører · ikke klar",
   "Installation missing": "Installationen blev ikke fundet",
   "qBittorrent unavailable": "qBittorrent svarer ikke",

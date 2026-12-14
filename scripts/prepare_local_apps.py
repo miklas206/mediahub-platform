@@ -568,6 +568,121 @@ def configure_media_storage(cfg, locations):
         # Both consumers use gid 1000. Host permissions are never changed here.
 
 
+def idle_conversion_queue(folder, cfg):
+    """Only update an explicitly installed converter with the approved private bind."""
+    worker = cfg["services"]["conversion-worker"]
+    if (
+        worker.get("labels", {}).get("org.mediahub.package") != "org.mediahub.mediaseed-converter"
+        or "build" in worker
+    ):
+        raise ValueError("Unrecognized conversion worker; preserve its existing configuration")
+    queue = folder / "conversion-state"
+    if queue.resolve() != queue or not queue.is_dir():
+        raise ValueError("Restore the owned conversion queue before updating MediaSeed")
+    for service in (worker, cfg["services"]["app"]):
+        mounts = [
+            m
+            for m in service.get("volumes", [])
+            if isinstance(m, dict) and m.get("target") == "/conversion"
+        ]
+        if (
+            len(mounts) != 1
+            or mounts[0].get("type") != "bind"
+            or mounts[0].get("source") != str(queue)
+            or mounts[0].get("read_only")
+        ):
+            raise ValueError("Conversion queue ownership changed")
+    for request in queue.glob("*.request.json"):
+        identifier = request.name.removesuffix(".request.json")
+        if not re.fullmatch("[0-9a-f]{32}", identifier) or request.is_symlink():
+            raise ValueError("Unrecognized conversion request")
+        status = queue / (identifier + ".status.json")
+        if (
+            status.is_symlink()
+            or not status.is_file()
+            or json.loads(status.read_text()).get("state") not in {"ready", "error", "cancelled"}
+        ):
+            raise ValueError("Wait for queued or active conversions to finish and retry MediaSeed")
+    heartbeat = queue / "worker.json"
+    if heartbeat.is_symlink():
+        raise ValueError("Invalid conversion worker status")
+    return queue
+
+
+def stage_converter(folder, cfg, before, context, commit):
+    """Reuse the installed encoder runtime. Only replace reviewed Python code."""
+    if "conversion-worker" not in cfg["services"]:
+        return None
+    if not re.fullmatch("[a-f0-9]{40}", commit) or cfg.get("name") != "mediahub-mediaseed":
+        raise ValueError("Expected an approved MediaSeed release")
+    queue = idle_conversion_queue(folder, cfg)
+    worker = cfg["services"]["conversion-worker"]
+    identity = owned_local_image(worker["image"], before, cfg["name"], "conversion-worker")
+    if not identity or not any(
+        row.get("Image") == identity
+        and row["Config"]["Labels"].get("org.mediahub.package")
+        == "org.mediahub.mediaseed-converter"
+        and row["Config"]["Labels"].get("com.docker.compose.service") == "conversion-worker"
+        for row in before
+    ):
+        raise ValueError("Expected an installed MediaSeed encoder")
+    image = "mediahub-mediaseed-converter:source-" + commit[:16]
+    if worker["image"] == image:
+        return None
+    source = context / "mediaseed"
+    if not (source / "conversion_worker.py").is_file() or source.resolve() != source:
+        raise ValueError("The selected release has no verified conversion worker")
+    base = "mediahub-mediaseed-converter:verified-" + identity[7:31]
+    run("docker", "image", "tag", identity, base)
+    with tempfile.TemporaryDirectory() as work:
+        staging = Path(work)
+        for file in source.rglob("*.py"):
+            if file.resolve() != file or not file.is_file():
+                raise ValueError("Invalid converter source")
+            target = staging / file.relative_to(context)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, target)
+        (staging / "Dockerfile").write_text(
+            "FROM " + base + "\nCOPY --chmod=755 mediaseed /app/mediaseed\n"
+        )
+        run("docker", "build", "--pull=false", "--network", "none", "-t", image, staging)
+    run(
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--entrypoint",
+        "python",
+        image,
+        "-B",
+        "-c",
+        "import mediaseed.conversion_worker, mediaseed.conversion_audio",
+    )
+    worker["image"] = image
+    return queue
+
+
+def verify_converter(queue, after, timeout=60):
+    deadline = time.monotonic() + timeout
+    while True:
+        path = queue / "worker.json"
+        if path.is_file() and not path.is_symlink():
+            heartbeat = json.loads(path.read_text())
+            if (
+                heartbeat.get("at", 0) > after
+                and heartbeat.get("ready") is True
+                and "conversion-audio-v2" in heartbeat.get("capabilities", [])
+            ):
+                return
+        if time.monotonic() >= deadline:
+            raise ValueError("Encoder readiness check failed. Check GPU access and retry MediaSeed")
+        time.sleep(1)
+
+
 def reuse_client_init_image(cfg):
     """Fresh and older Compose configurations share the selected MediaSeed image."""
     services = cfg["services"]
@@ -948,7 +1063,14 @@ def provision(
                     "org.mediahub.app.repository": app_repository,
                 }
             )
+        converter = (
+            stage_converter(folder, cfg, before, context, app_commit)
+            if app == "mediaseed"
+            else None
+        )
         for service, values in cfg["services"].items():
+            if service == "conversion-worker" and kind == "mediaseed":
+                continue
             if rebuilding and ("build" in values or (app and service in {"app", "client-init"})):
                 values["build"] = {"context": str(context), "dockerfile": "Dockerfile"}
                 values["image"] = (
@@ -992,8 +1114,15 @@ def provision(
             if rebuilding:
                 build_app_images(command, cfg, kind, context, root)
             services = ["app", "sso-proxy"] if kind == "mediavpn" else ["app", "qbittorrent"]
-            # Auxiliary workers keep their current jobs; update only selected app services.
+            if converter:
+                services.append("conversion-worker")
             running = [service for service in running if service in services]
+            if converter:
+                if "app" in running:
+                    # Close the job intake window before the final queue check.
+                    run(*command, "stop", "--timeout", "30", "app")
+                idle_conversion_queue(folder, cfg)
+            started = time.time()
             changed = not previous_compose or json.loads(previous_compose) != cfg
             if rebuilding or changed:
                 run(*command, "up", "--no-start", "--no-build", "--no-deps", *services)
@@ -1009,6 +1138,8 @@ def provision(
                     "180",
                     *running,
                 )
+                if converter and "conversion-worker" in running:
+                    verify_converter(converter, started)
         except (OSError, ValueError, subprocess.SubprocessError):
             if previous_compose:
                 compose_path.write_text(previous_compose)

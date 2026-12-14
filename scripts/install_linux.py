@@ -127,12 +127,23 @@ def main():
         if not shutil.which(executable):
             raise ValueError(f"Install prerequisite first: {executable}")
     command("docker", "compose", "version")
+    info = json.loads(command("docker", "info", "--format", "{{json .}}"))
+    if info.get("OSType") != "linux" or info.get("Architecture") not in {
+        "x86_64",
+        "amd64",
+        "aarch64",
+        "arm64",
+    }:
+        raise ValueError("Start a local Linux Docker engine on amd64 or arm64 and retry")
+    if shutil.disk_usage(Path(args.root).parent).free < 8 * 1024**3:
+        raise ValueError("Free at least 8 GiB on the installation filesystem and retry")
+    if not Path("/dev/net/tun").is_char_device():
+        print("MediaVPN requires /dev/net/tun. Enable TUN on the host before installing MediaVPN.")
     from gpu_setup import compose_gpu, read_inventory, validate_devices
 
     gpus = read_inventory(args.gpu_policy) if args.gpu_policy else []
     validate_devices(gpus)
     if any(g["vendor"] == "nvidia" for g in gpus):
-        info = json.loads(command("docker", "info", "--format", "{{json .}}"))
         if "nvidia" not in info.get("Runtimes", {}):
             raise ValueError(
                 "Prepare NVIDIA Container Toolkit with scripts/gpu_setup.py before installing"
@@ -179,6 +190,8 @@ def main():
         mount["uuid"] = observation["uuid"]
     if Path(mount["target"]) != storage or not mount.get("uuid"):
         raise ValueError("Storage must be its own mounted filesystem with a stable UUID")
+    if not os.access(storage, os.R_OK | os.W_OK | os.X_OK) or not shutil.disk_usage(storage).free:
+        raise ValueError("Restore read/write access and free space on the selected data disk")
     print(
         f"Data filesystem: {mount['fstype']}; UUID: {mount['uuid']}. No formatting or media migration."
     )

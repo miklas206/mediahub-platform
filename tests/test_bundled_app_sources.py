@@ -93,3 +93,27 @@ def test_bundled_vpn_login_and_workspace_share_the_running_version():
     script = (assets / "app.js").read_text()
     assert "fetch('/healthz'" in script
     assert "querySelectorAll('[data-app-version]')" in script
+
+
+def test_packaged_setup_has_the_runtime_resources_and_declared_versions():
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    bundle = root / "docker/bundled"
+    files = json.loads((bundle / "source-manifest.json").read_text())
+    for name in ("mediaseed", "mediavpn"):
+        version = tomllib.loads((bundle / name / "pyproject.toml").read_text())["project"][
+            "version"
+        ]
+        assert (
+            f"version: {version}"
+            in (root / "apps" / name / "manifest.yaml").read_text().splitlines()
+        )
+    for path in (
+        "mediaseed/mediaseed/safari_setup.py",
+        "mediaseed/mediaseed/native_search.py",
+        "mediaseed/mediaseed/upload_engine/assets/captain-quack.txt",
+        "mediaseed/mediaseed/upload_engine/rules/nordicbytes-upload.txt",
+        "mediavpn/mediavpn/search.py",
+    ):
+        assert path in files

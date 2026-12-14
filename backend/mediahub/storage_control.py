@@ -62,7 +62,7 @@ async def host_request(svc, method, path, body=None):
         async with httpx.AsyncClient(
             transport=httpx.AsyncHTTPTransport(uds=str(socket)),
             base_url="http://storage-controller",
-            timeout=5 if method == "GET" else 360,
+            timeout=5 if method == "GET" else (12 if path.startswith("/install-check/") else 360),
             trust_env=False,
         ) as client:
             response = await client.request(method, path, json=body)

@@ -2,18 +2,15 @@
 
 ## Choose your platform
 
-Use **one** of the two scripts below for a new installation. They build and start
-the real MediaHub Core and Agent, create new persistent Docker volumes and set
-up HTTPS. No existing media drive is connected, formatted or migrated.
-An existing installation or conflicting volume name causes the scripts to stop.
-Do not delete existing files or volumes to force a retry.
+Choose one path for a new installation. Existing servers use their own update path. Never remove an existing installation or volume to clear a failed check.
 
-Apps are intended to run as separate Docker services on the **same MediaHub
-host**, inside its single Proxmox LXC when using Proxmox. Cloudflare is the
-exception and may remain on its own host. This bootstrap currently installs
-Core and Agent only: it does **not** yet configure local Seedbox/VPN, Plex
-installation policies, host-driven updates or existing media mounts. Do not
-mistake a working dashboard for a completed app installation.
+| Installation | Included | Optional apps and updates |
+|---|---|---|
+| [Docker Desktop](#windows-with-docker-desktop) | Local HTTPS, Core, Agent and test volumes | Built-in Healthcheck. No managed Linux app or GPU policies. Use PowerShell with `-Update`. |
+| [Proxmox](#proxmox) | New guest, Docker, new media filesystem, TUN, optional GPU and embedded Agent | Plex, Jellyfin, MediaSeed, MediaVPN and reviewed server packages. Use Settings → Updates. |
+| [Prepared Linux](#advanced-prepared-linux-host-installation) | Existing verified mount, embedded Agent and local storage controller with `--hub-stack` | Same app choices as Proxmox, subject to your host devices and permissions. Use Settings → Updates. |
+
+After setup open **Settings → Healthcheck**, then **Apps**. To start with Jellyfin, review the movies and TV folders, install Jellyfin and open its local address. Complete its user wizard, add a library from the mapped folders and scan one file you own. If a check fails, correct the specific mount, permissions or device access, then refresh the app plan. Use **Retry preparation** when automatic preparation failed. A GPU is optional for normal playback. Downloads require a verified VPN route.
 
 ### Windows with Docker Desktop
 
@@ -60,6 +57,8 @@ The address is local to this computer, not exposed to the LAN or internet.
 The script downloads the default branch; it is not a pinned stable release.
 You need Docker Desktop installed, but not Git, Python or OpenSSL on Windows.
 
+#### Update an existing Windows installation
+
 To update an existing Docker Desktop test installation, download the script again
 using step 3, then run:
 
@@ -83,7 +82,7 @@ docker compose -f "$HOME\MediaHub-Guided\compose.json" ps
 
 Keep the installation folder and its Docker volumes. **Never use `down -v`,
 `volume prune` or factory reset to update this installation.** Stopping the
-containers keeps their data. This script is not an update or repair command.
+containers keeps their data. Running the PowerShell installer without `-Update` is only for a new installation. If an update fails, retain the original installation directory and all volumes. Check Docker Desktop and run the same update command after correcting the cause.
 
 ### Proxmox
 
@@ -145,7 +144,7 @@ After creating an administrator, open **App Store** to choose Plex or Jellyfin. 
 
 If setup fails, keep the new guest and its volumes for diagnosis. Inspect the reported dependency or service before retrying.
 
-### If either script fails
+### If setup fails
 
 Stop at the error. Keep the new installation folder, guest and volumes. Record
 the failed stage and inspect status/logs locally before attempting repair.
@@ -159,7 +158,7 @@ automatic renewal or a complete beginner-friendly app/update lifecycle.
 
 ## Advanced: prepared Linux host installation
 
-The remainder describes the older `install.sh` path with explicit storage policy
+The remainder describes the managed `install.sh --hub-stack` path with explicit storage policy
 and systemd host updating. It is **not** the Docker Desktop bootstrap. Do not
 mix its paths or commands with the guided scripts above.
 
@@ -263,7 +262,7 @@ administrator. Do not paste an unreviewed download command directly into a shell
 Stay in the `mediahub-platform` folder:
 
 ```sh
-sudo sh install.sh
+sudo sh install.sh --hub-stack
 ```
 
 For LXC, the person preparing the guest must also provide the verified host

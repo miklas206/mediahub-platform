@@ -61,7 +61,17 @@ async def package_details(app: App, request: Request):
     return response
 
 
-@router.post("/{app}", status_code=202)
+@router.post("/{app}", status_code=202, name="queue")
+async def checked_queue(app: App, body: Selection, request: Request):
+    svc = services(request)
+    svc.setup.require_complete()
+    if svc.platform_update._host_capability("storageController"):
+        from mediahub.storage_control import host_request
+
+        await host_request(svc, "POST", "/install-check/" + app, {"location": body.location})
+    return queue(app, body, request)
+
+
 def queue(app: App, body: Selection, request: Request):
     svc = services(request)
     svc.setup.require_complete()

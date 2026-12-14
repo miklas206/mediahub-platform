@@ -206,3 +206,26 @@ def test_non_administrator_cannot_access_installation(logged_in, tmp_path, monke
         db.scalar(select(User).where(User.username == "tester")).role = "viewer"
     assert logged_in.get("/api/v1/managed-install/" + PACKAGE).status_code == 403
     svc.managed_apps.docker.assert_not_awaited()
+
+
+def test_host_requirements_run_on_plan_and_again_before_creating_a_container(
+    logged_in, tmp_path, monkeypatch
+):
+    svc, installer, _ = prepare(logged_in, tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        svc.platform_update, "_host_capability", lambda name: name == "storageController"
+    )
+    check = AsyncMock(side_effect=DomainError("storage_operation_failed", "Enable TUN", 409))
+    monkeypatch.setattr("mediahub.storage_control.host_request", check)
+    url = "/api/v1/managed-install/" + PACKAGE
+    response = logged_in.get(url)
+    assert response.status_code == 409 and "Enable TUN" in response.text
+    svc.managed_apps.docker.assert_not_called()
+    check.side_effect = None
+    plan = logged_in.get(url)
+    assert plan.status_code == 200
+    check.side_effect = DomainError("storage_operation_failed", "Enable TUN", 409)
+    with pytest.raises(DomainError, match="Enable TUN"):
+        asyncio.run(installer.install(PACKAGE, plan.json()["data"]["planDigest"]))
+    assert check.await_count == 3
+    assert not installer.journal(PACKAGE).exists()

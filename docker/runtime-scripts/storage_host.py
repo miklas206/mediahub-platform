@@ -993,7 +993,100 @@ logging = file
             if state["shares"] and not self.smb_running():
                 self.configure_smb(state["shares"])
 
+    @staticmethod
+    def app_access(path, writable):
+        # Use the UID/GID of the app, not root's DAC override. The directory
+        # itself becomes the mount root. No temporary file or recursive chmod.
+        try:
+            result = subprocess.run(
+                [
+                    "/usr/bin/python3",
+                    "-I",
+                    "-c",
+                    "import os,sys;sys.exit(not os.access('.',int(sys.argv[1])))",
+                    str(os.R_OK | os.X_OK | (os.W_OK if writable else 0)),
+                ],
+                cwd=path,
+                user=1000,
+                group=1000,
+                extra_groups=[],
+                timeout=3,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                check=False,
+            )
+            return result.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def install_check(self, app, location_id=""):
+        if app not in (
+            "mediaseed",
+            "mediavpn",
+            "video-downloader",
+            "mediaupload",
+            "plex-gpu-transcoder",
+        ):
+            raise StorageError("Unknown application", 404)
+        try:
+            if (
+                self.run(["docker", "info", "--format", "{{.OSType}}"], timeout=4).strip()
+                != "linux"
+            ):
+                raise StorageError("Linux required")
+            self.run(["docker", "compose", "version"], timeout=4)
+        except StorageError:
+            raise StorageError("Start Linux Docker and install Compose v2, then retry.") from None
+        if not shutil.disk_usage(self.root).free:
+            raise StorageError("Free space on the MediaHub system disk and retry.")
+        if app == "mediavpn":
+            try:
+                tun = Path("/dev/net/tun")
+                if not tun.is_char_device():
+                    raise OSError()
+                os.close(os.open(tun, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK))
+            except OSError:
+                raise StorageError(
+                    "Enable /dev/net/tun for the MediaHub host or LXC, then retry MediaVPN."
+                ) from None
+        if app == "plex-gpu-transcoder":
+            if not (self.root / "agent/plex-managed.json").is_file():
+                raise StorageError("Install Plex in MediaHub first.")
+            if not all(
+                (Path("/dev") / n).is_char_device() for n in ("nvidia0", "nvidiactl", "nvidia-uvm")
+            ):
+                raise StorageError("Prepare a compatible NVIDIA GPU on this Plex host first.")
+        if app == "mediaseed":
+            # The default local Docker volume is checked separately by the recipe.
+            locations = [row for row in self.policy()["locations"] if row["id"] == "downloads"]
+            if locations:
+                location_id = "downloads"
+        if location_id:
+            row = self.location(location_id)
+            source = Path(row["source"])
+            writable = app in ("mediaseed", "video-downloader")
+            if writable and (row.get("readOnly") or not shutil.disk_usage(source).free):
+                raise StorageError("Select writable storage with free space and retry.")
+            if not self.app_access(source, writable):
+                raise StorageError(
+                    "Check folder access for app user 1000 and group 1000, then retry."
+                )
+        return {"ready": True, "app": app}
+
     def dispatch(self, method, path, body):
+        match = re.fullmatch(
+            r"/install-check/(mediaseed|mediavpn|plex-gpu-transcoder|mediaupload|video-downloader)",
+            path,
+        )
+        if method == "POST" and match:
+            location = body.get("location", "")
+            if (
+                set(body) - {"location"}
+                or not isinstance(location, str)
+                or not re.fullmatch(r"[a-zA-Z0-9_-]{0,100}", location)
+            ):
+                raise StorageError("Invalid storage selection", 422)
+            return self.install_check(match[1], location)
         if method == "GET" and path == "/status":
             return self.inventory()
         if method == "POST" and path == "/apps/recover":

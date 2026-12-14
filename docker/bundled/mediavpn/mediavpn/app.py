@@ -1,3 +1,4 @@
+from mediavpn.transfer_settings import TransferSettings
 import hashlib
 import ipaddress
 import logging
@@ -15,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from mediavpn.auth import install_auth
@@ -342,7 +344,7 @@ def create_app(data_dir=None, base_url=None, runtime=None, hub_transport=None, s
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.2.32"}
+        return {"status": "healthy", "version": "0.2.39"}
 
     @app.get("/api/runtime")
     def runtime_status(session=Depends(authorized)):
@@ -571,7 +573,7 @@ def create_app(data_dir=None, base_url=None, runtime=None, hub_transport=None, s
         state = seedbox.display_status()
         with database() as connection:
             profiles = connection.execute("SELECT id,name,port_forwarding FROM profiles ORDER BY name").fetchall()
-        return {**state, "torrentCapabilities": ["recheck", "queue-settings", "rss-settings"], "profiles": [{**dict(profile), **runtime.status(profile["id"])} for profile in profiles]}
+        return {**state, "torrentCapabilities": ["move-location", "recheck", "queue-settings", "rss-settings", "transfer-settings", "destination-incomplete", "verified-seeding", "native-search"], "profiles": [{**dict(profile), **runtime.status(profile["id"])} for profile in profiles]}
 
     @app.get("/api/seedbox")
     def seedbox_status(session=Depends(authorized)):
@@ -637,6 +639,14 @@ def create_app(data_dir=None, base_url=None, runtime=None, hub_transport=None, s
     def integration_queue_settings(body: DownloadQueueSettings, session=Depends(machine_authorized)):
         return seedbox.queue_settings(body.maxActiveDownloads)
 
+    @app.get("/api/integration/transfer")
+    def integration_transfer(session=Depends(machine_authorized)):
+        return seedbox.transfer_settings()
+
+    @app.put("/api/integration/transfer")
+    def integration_transfer_settings(body: TransferSettings, session=Depends(machine_authorized)):
+        return seedbox.transfer_settings(body)
+
     class RssSettings(BaseModel):
         model_config = ConfigDict(extra="forbid")
         rssRefreshMinutes: int = Field(ge=1, le=1440, strict=True)
@@ -654,14 +664,18 @@ def create_app(data_dir=None, base_url=None, runtime=None, hub_transport=None, s
         return seedbox.rpc(body.path, body.method, body.payload)
 
     @app.post("/api/integration/upload")
-    async def integration_upload(request: Request, ratio: float = Query(default=1, ge=1, le=1000, allow_inf_nan=False), savepath: str = Query(default="/downloads", max_length=1100), category: str = Query(default="", max_length=100), tags: str = Query(default="", max_length=64, pattern=r"^(?:MediaSeed-Cleanup-[a-f0-9]{24})?$"), start: bool = Query(default=False), session=Depends(machine_authorized)):
+    async def integration_upload(request: Request, ratio: float = Query(default=1, ge=1, le=1000, allow_inf_nan=False), savepath: str = Query(default="/downloads", max_length=1100), category: str = Query(default="", max_length=100), tags: str = Query(default="", max_length=64, pattern=r"^(?:MediaSeed-Cleanup-[a-f0-9]{24})?$"), start: bool = Query(default=False), skip_checking: bool = Query(default=False), session=Depends(machine_authorized)):
         content = bytearray()
         async for chunk in request.stream():
             content.extend(chunk)
             if len(content) > 4 * 1024 * 1024:
                 raise HTTPException(413, "Torrent file exceeds 4 MiB")
+        if skip_checking and start:
+            raise HTTPException(422, "Verified seeding must be added stopped before VPN and file-status checks")
         paused = "false" if start else "true"
-        return seedbox.rpc("torrents/add", "POST", {"stopped": paused, "paused": paused, "savepath": savepath, "ratioLimit": str(ratio), "seedingTimeLimit": "2940", "category": category, "tags": tags}, bytes(content))
+        payload = {"stopped": paused, "paused": paused, "savepath": savepath, "ratioLimit": str(ratio), "seedingTimeLimit": "2940", "category": category, "tags": tags}
+        if skip_checking:payload["skip_checking"] = "true"
+        return await run_in_threadpool(seedbox.rpc, "torrents/add", "POST", payload, bytes(content))
 
     @app.get("/api/profiles")
     def listing(session=Depends(authorized)):

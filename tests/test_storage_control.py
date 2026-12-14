@@ -935,3 +935,44 @@ def test_nfs_mount_failure_is_saved_for_retry_without_credentials(controller):
     assert row["enabled"] and "Enable NFSv4.1" in row["error"]
     assert stat.S_IMODE((host.mounts / row["id"]).stat().st_mode) == 0
     assert not list(host.folder.glob("*.credentials"))
+
+
+def test_install_check_permission_repair_mount_identity_and_input_boundary(controller):
+    controller.run = lambda args, **kw: "linux"
+    controller.app_access = lambda path, write: not write
+    request = {"location": "movies"}
+    assert controller.dispatch("POST", "/install-check/mediaupload", request)["ready"]
+    with pytest.raises(StorageError, match="user 1000"):
+        controller.dispatch("POST", "/install-check/video-downloader", request)
+    controller.app_access = lambda path, write: True
+    assert controller.dispatch("POST", "/install-check/video-downloader", request)["ready"]
+    for bad in [{"location": "/etc"}, {"path": "/tmp"}, {"location": "unknown"}, {"location": []}]:
+        with pytest.raises(StorageError):
+            controller.dispatch("POST", "/install-check/mediaupload", bad)
+    controller.mount_info = lambda path: {}
+    with pytest.raises(StorageError):
+        controller.dispatch("POST", "/install-check/mediaupload", request)
+
+
+def test_tun_and_gpu_prerequisites_can_be_fixed_and_retried(controller, monkeypatch):
+    controller.run = lambda args, **kw: "unknown"
+    with pytest.raises(StorageError, match="Docker"):
+        controller.install_check("mediavpn")
+    controller.run = lambda args, **kw: "linux"
+    monkeypatch.setattr(Path, "is_char_device", lambda path: False)
+    with pytest.raises(StorageError, match="/dev/net/tun"):
+        controller.install_check("mediavpn")
+    with pytest.raises(StorageError, match="Plex"):
+        controller.install_check("plex-gpu-transcoder")
+    (controller.root / "agent").mkdir(exist_ok=True)
+    (controller.root / "agent/plex-managed.json").write_text("{}")
+    with pytest.raises(StorageError, match="NVIDIA"):
+        controller.install_check("plex-gpu-transcoder")
+    monkeypatch.setattr(Path, "is_char_device", lambda path: True)
+    assert controller.install_check("plex-gpu-transcoder")["ready"]
+    import os
+
+    with monkeypatch.context() as patch:
+        real = os.open
+        patch.setattr(os, "open", lambda *args: real(os.devnull, os.O_RDWR))
+        assert controller.install_check("mediavpn")["ready"]

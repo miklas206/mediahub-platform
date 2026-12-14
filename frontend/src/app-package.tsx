@@ -100,12 +100,16 @@ export function PackageSetup({
           {!readiness.installed && <PackageStorage app={app} value={location} onChange={setLocation} />}
         </>
       )}
+      {app !== "plex-gpu-transcoder" && !readiness.installed && !location && (
+        <p>{t("Select a storage location for the first installation.")}</p>
+      )}
       <div className="assisted-actions">
         {state.data?.available && (
           <button
             type="button"
             className="primary"
-            disabled={sending || inProgress}
+            disabled={sending || inProgress || !!state.error ||
+              (app !== "plex-gpu-transcoder" && !readiness.installed && !location)}
             onClick={install}
           >
             {inProgress || sending

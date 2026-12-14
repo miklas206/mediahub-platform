@@ -74,3 +74,22 @@ def test_signed_channel_rejects_a_changed_index(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "fetch", lambda url, limit: json.dumps(invalid).encode())
     with pytest.raises(ValueError, match="signature verification"):
         fetch.retrieve("mediaupload", tmp_path)
+
+
+def test_install_check_failure_never_enqueues_a_package(tmp_path, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    req = request(tmp_path)
+    check = AsyncMock(side_effect=DomainError("storage_operation_failed", "Mount media", 409))
+    monkeypatch.setattr("mediahub.storage_control.host_request", check)
+    selection = packages.Selection(location="movies")
+    with pytest.raises(DomainError):
+        asyncio.run(packages.checked_queue("video-downloader", selection, req))
+    assert not (tmp_path / "request.json").exists()
+    check.side_effect = None
+    asyncio.run(packages.checked_queue("video-downloader", selection, req))
+    check.assert_awaited_with(
+        req.app.state.services, "POST", "/install-check/video-downloader", {"location": "movies"}
+    )
+    assert json.loads((tmp_path / "request.json").read_text())["location"] == "movies"

@@ -178,9 +178,7 @@ export function ManagedAppInstallPage({
           </button>
         )}
         {error && !preparing && (
-          <NotificationPopup tone="danger">
-            {translateText(error)}
-          </NotificationPopup>
+          <p role="status">{translateText(error)}</p>
         )}
         {failure && (
           <NotificationPopup tone="danger">
@@ -202,7 +200,7 @@ export function ManagedAppInstallPage({
           <button
             className="primary"
             type="button"
-            disabled={!data || running}
+            disabled={!data || !!error || running}
             onClick={() => void install()}
           >
             <Download size={16} />

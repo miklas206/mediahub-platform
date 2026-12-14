@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.103
+
+- Check host prerequisites before installing managed applications and explain how to retry.
+- Align Windows volume upgrades, Proxmox and prepared Linux installation instructions.
+- Bundle MediaSeed 0.1.48 and MediaVPN 0.2.39 for fresh installs. Upgrade owned idle conversion workers with MediaSeed while preserving queued requests.
+
 ## 0.6.102
 
 - Resolve legacy installation links to the selected app, including Plex and Jellyfin.

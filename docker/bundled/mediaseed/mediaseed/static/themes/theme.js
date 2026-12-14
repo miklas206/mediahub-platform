@@ -45,7 +45,21 @@
   const localMessage=settings.querySelector('.app-settings-message');
   if (document.querySelector('#downloads')) {
     const downloadsPanel = document.createElement('section'); downloadsPanel.className = 'app-settings-panel';
-    downloadsPanel.innerHTML = '<h3 data-i18n="Download queue">Download queue</h3><form id="download-settings-form"><label><span data-i18n="Simultaneous downloads">Simultaneous downloads</span><input id="max-active-downloads" type="number" min="1" max="100" step="1" required></label><p class="muted" data-i18n="RSS and manual torrents share this limit. File checking has its own queue.">RSS and manual torrents share this limit. File checking has its own queue.</p><p id="download-settings-status" role="status"></p><button id="save-download-settings" type="submit" data-i18n="Save download settings">Save download settings</button></form>';
+    const transferFields = [
+      ['maxConnections', 'Connections in total', 10000],
+      ['maxConnectionsPerTorrent', 'Connections per torrent', 10000],
+      ['maxUploadSlots', 'Upload slots in total', 1000],
+      ['maxUploadSlotsPerTorrent', 'Upload slots per torrent', 1000],
+      ['maxActiveDownloads', 'Simultaneous download torrents', 100],
+      ['maxActiveUploads', 'Simultaneous seeding torrents', 1000],
+    ];
+    downloadsPanel.innerHTML = `<h3 data-i18n="Connections and queue">Connections and queue</h3>
+      <form id="transfer-settings-form">
+        <p class="muted" data-i18n="Connections are shared by uploads and downloads. Upload slots control how many peers receive data at once.">Connections are shared by uploads and downloads. Upload slots control how many peers receive data at once.</p>
+        <div class="transfer-settings-grid">${transferFields.map(([key, label, max]) => `<div class="transfer-setting" data-transfer-field="${key}"><label for="transfer-${key}" data-i18n="${label}">${label}</label><input id="transfer-${key}" type="number" min="1" max="${max}" step="1" required disabled><label class="transfer-unlimited"><input type="checkbox" aria-labelledby="transfer-${key}-unlimited" disabled><span id="transfer-${key}-unlimited" data-i18n="Unlimited">Unlimited</span></label></div>`).join('')}</div>
+        <p class="muted" data-i18n="The queue is shared by RSS and manual torrents. Forced starts bypass queue limits; paused torrents stay paused. More connections do not guarantee more speed.">The queue is shared by RSS and manual torrents. Forced starts bypass queue limits; paused torrents stay paused. More connections do not guarantee more speed.</p>
+        <p id="transfer-settings-status" role="status"></p><button id="save-transfer-settings" type="submit" disabled data-i18n="Save connections and queue">Save connections and queue</button>
+      </form>`;
     settings.insertBefore(downloadsPanel, localMessage);
     const rssPanel = document.createElement('section'); rssPanel.className = 'app-settings-panel';
     rssPanel.innerHTML = '<h3 data-i18n="RSS refresh">RSS refresh</h3><form id="rss-settings-form"><label><span data-i18n="Fetch RSS every (minutes)">Fetch RSS every (minutes)</span><input id="rss-refresh-minutes" type="number" min="1" max="1440" step="1" required></label><p class="muted" data-i18n="Default: 5 minutes. Follow the minimum interval required by your tracker. This applies to all MediaSeed feeds; downloaded entries are checked approximately every 15 seconds.">Default: 5 minutes. Follow the minimum interval required by your tracker. This applies to all MediaSeed feeds; downloaded entries are checked approximately every 15 seconds.</p><p id="rss-settings-status" role="status"></p><button id="save-rss-settings" type="submit" data-i18n="Save RSS settings">Save RSS settings</button></form>';
@@ -55,13 +69,15 @@
   button.addEventListener('click',()=>{localMessage.hidden=true;settings.showModal();window.dispatchEvent(new Event('mediaseed-settings-open'));});
   const close=settings.querySelector('.app-settings-close');close.textContent='\u00d7';close.addEventListener('click',()=>settings.close());
   settings.addEventListener('click',event=>{const r=settings.getBoundingClientRect();if(event.target===settings && (event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom))settings.close();});
+  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   const extensionLink=document.querySelector('.browser-extension-link');
   let extension=null;
   if(extensionLink) {
     extension=document.createElement('section');extension.className='app-settings-panel app-settings-extension';
-    extension.innerHTML='<h3></h3><p class="extension-help"></p><label><span class="extension-browser-label"></span><select class="settings-extension-browser"><option value="chromium">Chrome / Edge / Brave / Opera</option><option value="firefox">Firefox</option><option value="safari">Safari / Xcode</option></select></label><div class="app-settings-actions"><a class="primary settings-extension-download" download></a></div>';
+    extension.innerHTML='<h3></h3><p class="extension-help"></p><label><span class="extension-browser-label"></span><select class="settings-extension-browser"><option value="chromium">Chrome / Edge / Brave / Opera</option><option value="firefox">Firefox</option><option value="safari">Safari / iPhone / iPad</option></select></label><div class="app-settings-actions"><a class="primary settings-extension-download" download></a></div>';
     extensionLink.className='settings-extension-guide';extension.querySelector('.app-settings-actions').append(extensionLink);settings.insertBefore(extension,localMessage);
     extension.querySelector('select').value=/Firefox/i.test(navigator.userAgent)?'firefox':/Safari/i.test(navigator.userAgent)&&!/Chrome|Chromium|Edg/i.test(navigator.userAgent)?'safari':'chromium';
+    if(appleMobile){extension.querySelector('select').value='safari';extension.querySelector('select').disabled=true;}
     extension.querySelector('select').addEventListener('change',label);
   }
 
@@ -109,8 +125,13 @@
       const browser=extension.querySelector('select').value;
       extension.querySelector('h3').textContent=da?'Browserudvidelse':'Browser extension';
       extension.querySelector('.extension-browser-label').textContent=da?'Browser':'Browser';
-      extension.querySelector('.extension-help').textContent=browser==='safari'?(da?'Safari-kilde til Xcode. Kræver en Mac og manuel pakning.':'Safari source for Xcode. Requires a Mac and manual packaging.'):(da?'Send magnetlinks og torrentfiler til MediaSeed. Installeres manuelt.':'Send magnet links and torrent files to MediaSeed. Manual installation.');
-      const download=extension.querySelector('.settings-extension-download');download.href='/static/extensions/mediaseed-'+browser+(browser==='safari'?'-source':'')+'.zip';download.textContent=browser==='safari'?(da?'Hent Safari-kilde':'Download Safari source'):(da?'Hent udvidelse':'Download extension');
+      const useGuide=appleMobile || browser==='safari';
+      extension.querySelector('.extension-help').textContent=useGuide?(da?'På iPhone og iPad: Åbn vejledningen i Safari og installér via den gratis Userscripts-app. Ingen Mac eller Developer-konto nødvendig.':'On iPhone and iPad: Open the guide in Safari and install through the free Userscripts app. No Mac or Developer account needed.'):(da?'Send magnetlinks og torrentfiler til MediaSeed. Installeres manuelt.':'Send magnet links and torrent files to MediaSeed. Manual installation.');
+      const download=extension.querySelector('.settings-extension-download');
+      download.href=useGuide?'/static/extensions.html#iphone-setup':'/static/extensions/mediaseed-'+browser+'.zip';
+      download.textContent=useGuide?(da?'Opsæt Safari på iPhone / iPad':'Set up Safari on iPhone / iPad'):(da?'Hent udvidelse':'Download extension');
+      if(useGuide)download.removeAttribute('download');else download.setAttribute('download','');
+      extensionLink.href=useGuide?'/static/extensions.html#iphone-setup':'/static/extensions.html';
       extensionLink.textContent=da?'Installationsvejledning':'Installation guide';
     }
 

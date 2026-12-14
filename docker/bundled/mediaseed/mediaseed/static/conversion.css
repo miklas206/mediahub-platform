@@ -1,0 +1,99 @@
+.media-conversion-dialog{width:min(880px,96vw);max-height:90vh;overflow:auto}.media-conversion-dialog form{display:grid;gap:1rem}.media-conversion-dialog fieldset{max-height:32vh;overflow:auto}.media-conversion-dialog .conversion-file{display:flex;align-items:center;gap:.7rem;padding:.5rem 0}.conversion-file span{overflow-wrap:anywhere;flex:1}.conversion-file input{width:auto;flex:none}.conversion-file small{white-space:nowrap}.conversion-path{overflow-wrap:anywhere;font-size:.85rem}.conversion-job{border-top:1px solid var(--border, #36574e);padding:1rem 0}.media-conversion-dialog h3{overflow-wrap:anywhere}
+#conversions{display:grid;gap:1.25rem}#conversions[hidden]{display:none}#conversions h1{margin:.2rem 0}#conversions>.workspace-card{min-width:0}#conversions .conversion-job:first-child{border-top:0}#conversions h3{overflow-wrap:anywhere;margin:.2rem 0}.conversion-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem}.conversion-summary .workspace-card{display:grid;gap:.5rem;padding:1rem}.conversion-summary strong{font-size:1.6rem}.conversion-advice-controls{display:flex;gap:1rem;align-items:end;flex-wrap:wrap}.conversion-advice-controls label{display:grid;gap:.4rem}.conversion-advice-row{padding:1rem 0;border-top:1px solid var(--border,#36574e)}.conversion-pick{display:flex;align-items:center;gap:.75rem}.conversion-pick input{width:auto;flex:none}.conversion-pick strong{overflow-wrap:anywhere}.conversion-saving{color:var(--success,#67dbac)}#conversions progress{width:100%;accent-color:var(--accent,#edc46c)}#conversions .heading{gap:1rem;flex-wrap:wrap}#conversions summary{cursor:pointer;font-weight:700}#conversions .eyebrow{font-size:.7rem;letter-spacing:.14em;color:var(--accent,#edc46c)}@media(max-width:650px){.conversion-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.conversion-summary strong{font-size:1.3rem}.conversion-advice-controls{align-items:stretch;flex-direction:column}#conversions>.heading{align-items:flex-start}}
+#workspace #conversions>.heading h1{display:block;font-size:clamp(1.8rem,3vw,2.3rem);letter-spacing:-.04em;line-height:1.15}
+
+.media-conversion-dialog .conversion-options{max-height:none;overflow:visible;display:grid;gap:1rem;min-width:0}.conversion-options>label:not(.conversion-option-check){display:grid;gap:.4rem}.media-conversion-dialog .conversion-option-check{display:flex;align-items:flex-start;gap:.7rem}.conversion-option-check input{width:auto;flex:none;margin-top:.3rem}.conversion-options p{margin:0;overflow-wrap:anywhere}.conversion-options [hidden]{display:none}.conversion-options select,.conversion-options input:not([type=checkbox]){width:100%;min-width:0}
+
+.conversion-job-actions{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}.conversion-remove-dialog .conversion-remove-confirm{display:flex;gap:.7rem;align-items:flex-start}.conversion-remove-confirm input{width:auto;flex:none;margin-top:.3rem}.conversion-remove-dialog li{overflow-wrap:anywhere}.conversion-remove-dialog form{margin:1rem 0}.conversion-remove-dialog .danger,.conversion-job-actions .danger{color:var(--danger,#f1a0a0);border-color:currentColor}.conversion-remove-dialog>button{margin-top:1rem}
+
+#conversions .conversion-panel>summary{display:flex;align-items:center;gap:.75rem;min-height:44px;list-style:none;font-size:1.1rem}
+#conversions .conversion-panel>summary::-webkit-details-marker{display:none}
+#conversions .conversion-panel>summary::before{content:"›";font-size:1.5rem;line-height:1;flex:none}
+#conversions .conversion-panel[open]>summary::before{transform:rotate(90deg)}
+#conversions .conversion-panel[open]>summary{margin-bottom:1rem}
+#conversions .conversion-panel>summary:focus-visible{outline:2px solid var(--accent,#edc46c);outline-offset:4px;border-radius:4px}
+.conversion-panel-action{margin-left:auto;font-size:.85rem;font-weight:400;color:var(--muted,#9aafbd);white-space:nowrap}
+.conversion-panel:not([open]) .when-open,.conversion-panel[open] .when-closed{display:none}
+
+.media-conversion-dialog fieldset{min-width:0}.media-conversion-dialog fieldset legend,.media-conversion-dialog .conversion-option-check span{overflow-wrap:anywhere}.media-conversion-dialog fieldset[hidden]{display:none}
+
+/* Compact conversion workspace: one task at a time, five results per page. */
+#conversions{gap:.85rem}#conversions p{margin:.4rem 0}#conversions h2{margin:0 0 .5rem}
+#conversions [hidden]{display:none!important}
+#conversions .conversion-summary .workspace-card{padding:.65rem .9rem;gap:.15rem}
+#conversions .conversion-summary strong{font-size:1.25rem}
+.conversion-navigation{display:flex;gap:.5rem;flex-wrap:wrap}
+.conversion-navigation button{flex:1;min-height:44px}
+.conversion-navigation button[aria-pressed=true]{border-color:var(--accent,#edc46c);background:var(--accent,#edc46c);color:var(--bg,#101b26);font-weight:700}
+.conversion-navigation span{font-variant-numeric:tabular-nums;margin-left:.3rem}
+#conversions .conversion-advice-controls{gap:.75rem;margin-top:.8rem}
+.conversion-advice-controls label{flex:1;min-width:170px}
+.conversion-advice-controls input,.conversion-advice-controls select{width:100%;min-width:0}
+#conversion-queue-selected{max-width:100%;white-space:normal;flex:1}
+#conversions .conversion-advice-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 0}
+.conversion-advice-info{min-width:0;flex:1}.conversion-advice-row>button{flex:none}
+#conversions .conversion-advice-row summary,#conversions .conversion-job-details summary{font-size:.85rem;font-weight:400;color:var(--muted,#9aafbd);min-height:28px}
+#conversions .conversion-job{padding:.75rem 0}#conversions .conversion-job h3{font-size:1rem}
+.conversion-job-details{margin:.5rem 0}.conversion-help{border-top:1px solid var(--border,#36574e);padding-top:1rem;margin-top:1rem}
+.conversion-help p{max-width:85ch}.conversion-pagination{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.75rem 0}
+.conversion-pagination span{font-size:.85rem;text-align:center}.conversion-pagination button{min-height:44px}
+.conversion-history-tools{display:flex;align-items:center;gap:1rem;margin:.5rem 0}
+.conversion-advanced>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+.media-conversion-dialog .conversion-advanced fieldset{margin-top:.75rem}
+@media(max-width:650px){
+ .conversion-navigation{gap:.35rem}.conversion-navigation button{padding:.6rem .4rem;font-size:.85rem}
+ #conversions .conversion-advice-controls{display:grid;grid-template-columns:1fr}
+ #conversions .conversion-advice-row{flex-wrap:wrap;gap:.5rem}.conversion-advice-info{flex-basis:100%}
+ #conversions .conversion-advice-row>button{margin-left:1.75rem}
+ .conversion-history-tools{flex-wrap:wrap;gap:.25rem}
+}
+#conversions .conversion-navigation{margin:0;padding:0;border:0}
+#conversions .conversion-pagination{padding:0;border:0}
+#conversions .conversion-pick{min-height:28px;color:var(--text)}
+#conversions .conversion-pick input{min-height:18px;width:18px;height:18px;padding:0;margin:0}
+#conversions .conversion-summary .workspace-card{min-height:0}
+@media(max-width:650px){
+ #conversions .conversion-summary .workspace-card{display:flex;justify-content:space-between;align-items:center;padding:.5rem .65rem;gap:.4rem}
+ #conversions .conversion-summary .workspace-card span{font-size:.75rem}
+ #conversions .conversion-summary strong{font-size:1rem;white-space:nowrap}
+}
+
+#conversions #conversion-mux-panel{margin-top:1rem}#conversions #conversion-mux-recommendations .conversion-advice-row{display:block}
+
+/* Status overview and compact rows, with secondary details below the actions. */
+#conversions .conversion-history-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem;margin:1rem 0}
+#conversions .conversion-status-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:.3rem;text-align:left;padding:.8rem;border:1px solid var(--border);border-top:3px solid currentColor;border-radius:10px;background:var(--surface);min-height:105px;font-size:.85rem;line-height:1.35}
+#conversions .conversion-status-card strong{font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text)}
+#conversions .conversion-status-card small{font-size:.72rem;color:var(--muted)}
+#conversions .conversion-status-card[aria-pressed=true]{background:var(--surface);color:var(--text);outline:2px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
+#conversions .conversion-status-card:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#conversions .conversion-status-card[data-history-filter=all]{grid-column:1/-1;min-height:38px;flex-direction:row;align-items:center;justify-content:flex-start;gap:.6rem;border:1px solid var(--border);padding:.4rem .65rem;justify-self:start}
+#conversions .conversion-status-card[data-history-filter=all] strong{font-size:.9rem}
+#conversions .conversion-status-card[data-history-filter=all] small{display:none}
+#conversions .conversion-history-pending{color:var(--warning,#e5ad56)}
+#conversions .conversion-history-discarded{color:var(--muted)}
+#conversions .conversion-history-row{display:flex;flex-direction:column;gap:.4rem;padding:1rem 0}
+.conversion-job-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;min-width:0}
+#conversions .conversion-job-heading h3{min-width:0;font-size:.92rem;line-height:1.5;margin:0}
+#conversions .conversion-job-heading .conversion-history-badge{flex:none;margin:0;white-space:nowrap;font-size:.72rem}
+#conversions .conversion-history-row .conversion-job-actions{gap:.5rem}
+#conversions .conversion-history-row .conversion-job-actions button{min-height:38px;padding:.4rem .7rem;font-size:.82rem}
+#conversions .conversion-history-row .conversion-job-details{order:5;margin:0}
+#conversions .conversion-history-row .conversion-discard{margin-left:auto}
+#conversions .conversion-history-tools{border-top:1px solid var(--border);padding-top:.75rem;margin-top:1rem;font-size:.8rem}
+#conversions .conversion-history-tools button{font-size:.8rem}
+#conversions .conversion-history-help{font-size:.75rem;max-width:95ch;margin-top:1rem}
+@media(max-width:900px){#conversions .conversion-history-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){
+ #conversions .conversion-history-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+ #conversions .conversion-status-card{min-height:94px;padding:.65rem;font-size:.8rem}
+ #conversions .conversion-status-card strong{font-size:1.4rem}
+ .conversion-job-heading{flex-direction:column;gap:.35rem}
+ #conversions .conversion-history-row .conversion-discard{margin-left:0}
+ #conversions .conversion-history-row .conversion-job-actions button{min-height:44px}
+}
+
+#conversions .conversion-history-badge{display:inline-block;padding:.2rem .5rem;border:1px solid currentColor;border-radius:5px;font-size:.8rem}
+#conversions .conversion-history-removed{color:var(--healthy,#43d39b)}
+#conversions .conversion-history-kept{color:var(--muted,#94a5bc)}
+#conversions .conversion-history-issues{color:var(--danger,#fa7c87)}

@@ -27,16 +27,27 @@ def sync(source_root, destination):
             p
             for p in (root / kind).rglob("*")
             if p.is_file()
+            and not p.is_symlink()
             and "__pycache__" not in p.parts
+            and p.suffix not in {".pem", ".key", ".sqlite", ".token", ".conf", ".pyc"}
+            and not p.name.startswith(".")
             and (
                 p.suffix == ".py"
                 or "static" in p.relative_to(root).parts
+                or (
+                    p.suffix == ".txt"
+                    and p.parent
+                    in (root / kind / "upload_engine/assets", root / kind / "upload_engine/rules")
+                )
                 or "relay_image" in p.relative_to(root).parts
                 or "gateway_image" in p.relative_to(root).parts
             )
         ]
         for path in sorted(files):
             relative = path.relative_to(root)
+            if path.resolve() != root.resolve() / relative:
+                raise ValueError(f"Unexpected symlink in {kind} app source")
+
             output = target / relative
             output.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, output)
@@ -55,6 +66,9 @@ def sync(source_root, destination):
                 ".txt",
             } or output.name in {"Dockerfile", "LICENSE"}:
                 content = content.replace(b"\r\n", b"\n")
+            if output.suffix == ".py" and content.endswith(b"\n\n"):
+                content = content.rstrip(b"\n") + b"\n"
+                output.write_bytes(content)
             manifest[kind + "/" + relative.as_posix()] = hashlib.sha256(content).hexdigest()
     (destination / "source-manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"

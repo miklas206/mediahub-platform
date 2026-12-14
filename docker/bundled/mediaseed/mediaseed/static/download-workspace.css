@@ -5,12 +5,24 @@
 .download-route { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
 .download-route-node { display: grid; justify-items: center; gap: 8px; min-width: 80px; font-size: .8rem; }
 .route-icon { font-size: 1.5rem; border: 1px solid var(--line); border-radius: 12px; padding: 8px 16px; color: var(--accent); }
-.download-route-link { position: relative; flex: 1; height: 30px; overflow: hidden; border-block: 1px solid var(--line); }
-.download-route-link i { position: absolute; width: 40%; height: 3px; left: -40%; opacity: 0; border-radius: 3px; background: var(--accent); }
-.packet-down { top: 7px; }.packet-up { bottom: 7px; background: var(--healthy) !important; }
-@keyframes download-packet { from { transform: translateX(0); } to { transform: translateX(350%); } }
-.download-flow[data-download="true"] .packet-down { opacity: 1; animation: download-packet 2s linear infinite; }
-.download-flow[data-upload="true"] .packet-up { opacity: 1; animation: download-packet 2.7s linear infinite reverse; }
+/* A single overlay travels through every hop; opaque icons cover the packets. */
+.download-route { position:relative; isolation:isolate; align-items:flex-start; }
+.download-route-node { position:relative; z-index:1; }
+.download-route-node > strong { font-size:inherit; min-width:0; max-width:100%; overflow-wrap:anywhere; text-align:center; }
+.download-route-node .route-icon { background:var(--surface); }
+.download-route-link { flex:1; min-width:0; height:20px; }
+.route-packets { position:absolute; z-index:0; height:20px; transform:translateY(-50%); overflow:visible; clip-path:inset(-4px 0); pointer-events:none; }
+.route-packets::before,.route-packets::after { content:""; position:absolute; z-index:0; left:0; right:0; height:1px; background:var(--line); transform:translateY(-50%); }
+.route-packets::before { top:0; }.route-packets::after { top:100%; }
+.packet-lane { position:absolute; inset:0; z-index:1; }
+.traffic-packet { position:absolute; left:0; display:block; translate:0 -50%; border-radius:2px; background:var(--accent); opacity:.9; animation:route-packet-travel var(--packet-duration) linear infinite both; }
+.packet-small { width:6px; height:3px; }.packet-medium { width:11px; height:5px; }.packet-large { width:17px; height:7px; }
+.packet-lane-download .traffic-packet { top:0; }
+.packet-lane-upload .traffic-packet { top:100%; background:var(--healthy); animation-direction:reverse; }
+.download-flow[data-active="false"] .route-packets { visibility:hidden; }
+@keyframes route-packet-travel { from { transform:translateX(-20px); } to { transform:translateX(var(--packet-distance)); } }
+:root[data-reduced-motion="true"] .traffic-packet { animation:none; left:var(--packet-rest); }
+@media(prefers-reduced-motion:reduce) { .traffic-packet { animation:none; left:var(--packet-rest); } }
 .download-status-cards { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); align-items:center; gap: 16px; margin-block: 22px; }
 .download-status-card { display: grid; align-content: start; justify-content: stretch; gap: 12px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; text-align: left; min-width: 0; }
 .download-status-card > span { color: var(--muted); font-size: .85rem; }.download-status-card > strong { font-size: 1.1rem; overflow-wrap: anywhere; }.download-status-card small { font-size: .8rem; color: var(--muted); }.download-status-card.attention { border-color: var(--danger); }
@@ -21,10 +33,8 @@
 .source-editor { width: min(calc(100vw - 24px), 760px); max-height: 90dvh; overflow-y: auto; padding: 22px; }.source-editor .workspace-card{border:0;padding:0;background:transparent;}.source-editor-close{display:flex;margin-left:auto;margin-bottom:16px;}
 .source-editor .settings-form{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px;}.source-editor .settings-form > fieldset{grid-column:1/-1;min-width:0;}.source-editor .settings-form label{align-self:start;}.source-editor .settings-form input{height:auto;align-self:start;}.source-editor .download-location p{font-size:.8rem;}.source-editor .badge-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}.badge-choices label{display:flex;align-items:center;gap:10px;}.badge-choices input{width:18px;min-height:18px;accent-color:var(--accent);}.badge-choices p{grid-column:1/-1;}
 #feeds > .workspace-columns{grid-template-columns:1fr;}#feeds > button,#trackers > button{margin-block:14px;}#trackers > .workspace-columns{display:none;}#tracker-list{display:grid;gap:16px;}.tracker-card{min-width:0;}
-:root[data-reduced-motion="true"] .download-route-link i{animation:none!important;}
-@media(prefers-reduced-motion:reduce){.download-route-link i{animation:none!important;}}
 @media(max-width:1100px){.download-status-cards{grid-template-columns:1fr;}.automation-event{grid-template-columns:minmax(0,1fr) auto;}.automation-event span{grid-column:1;}}
-@media(max-width:650px){.download-flow{padding:16px 12px;}.download-route{gap:4px;}.download-route-node{min-width:48px;font-size:.65rem;}.route-icon{padding:6px 10px;}.source-editor .settings-form{grid-template-columns:1fr;}.source-editor .badge-choices{grid-template-columns:1fr;}.source-editor{padding:16px;}}
+@media(max-width:650px){.download-flow{padding:16px 12px;}.download-route{gap:4px;}.download-route-node{min-width:56px;font-size:.65rem;}.route-icon{padding:6px 10px;}.source-editor .settings-form{grid-template-columns:1fr;}.source-editor .badge-choices{grid-template-columns:1fr;}.source-editor{padding:16px;}}
 
 #torrents .actions > .torrent-toggle { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
 #torrents .actions > .torrent-toggle:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); background: var(--accent-bg); }
@@ -73,6 +83,40 @@
 
 /* Short status cards keep their own height around the wider central tracker. */
 @media(max-width:1100px){.download-status-cards{grid-template-columns:minmax(0,1fr);align-items:start;}}
+
+/* The existing shield gains a quiet heartbeat only with verified, fresh evidence. */
+.route-vpn .route-icon, .connection-vpn .connection-icon { position:relative; }
+.route-vpn .route-icon::before, .connection-vpn .connection-icon::before {
+  content:''; position:absolute; inset:-5px; border:1px solid currentColor;
+  border-radius:inherit; opacity:0; pointer-events:none;
+}
+.download-flow[data-state="active"] .route-vpn .route-icon,
+.connection-flow[data-state="active"] .connection-vpn .connection-icon {
+  color:var(--healthy); border-color:color-mix(in srgb,var(--healthy) 65%,var(--line));
+}
+.download-flow[data-state="active"] .route-vpn .route-icon::before,
+.connection-flow[data-state="active"] .connection-vpn .connection-icon::before { animation:vpn-heartbeat 3.6s ease-in-out infinite; }
+.download-flow[data-state="connecting"] .route-vpn .route-icon,
+.connection-flow[data-state="connecting"] .connection-vpn .connection-icon { color:var(--accent); border-style:dashed; }
+.download-flow[data-state="blocked"] .route-vpn .route-icon,
+.connection-flow[data-state="blocked"] .connection-vpn .connection-icon { color:var(--theme-danger,var(--muted)); }
+.download-flow:not([data-state="active"]) .route-vpn svg path:last-child,
+.connection-flow:not([data-state="active"]) .connection-vpn svg path:last-child { visibility:hidden; }
+.vpn-connection-details { margin-top:12px; font-size:.8rem; color:var(--muted); }
+.vpn-connection-details > summary { cursor:pointer; width:fit-content; margin-inline:auto; padding:6px; }
+.vpn-connection-details .connection-details { padding-block:12px 4px; }
+@keyframes vpn-heartbeat { 0%,100% { opacity:.12; transform:scale(.98); } 50% { opacity:.5; transform:scale(1.1); } }
+/* Hidden routes consume no motion budget; reduced motion retains the state colours. */
+.download-flow[hidden] *, .download-flow[hidden] *::before,
+.connection-flow[hidden] *, .connection-flow[hidden] *::before,
+html[data-page-hidden="true"] .download-flow *, html[data-page-hidden="true"] .download-flow *::before,
+html[data-page-hidden="true"] .connection-flow *, html[data-page-hidden="true"] .connection-flow *::before { animation-play-state:paused!important; }
+html[data-reduced-motion="true"] .route-icon::before,
+html[data-reduced-motion="true"] .connection-icon::before,
+html[data-reduced-motion="true"] .connection-flow .binary-lane b { animation:none!important; }
+@media(prefers-reduced-motion:reduce) {
+  .route-icon::before,.connection-icon::before { animation:none!important; }
+}
 
 /* Andedammen: the measured transfer lanes become a small stream. */
 :root[data-look="duck-pond"] .download-route .route-packets {
@@ -145,19 +189,3 @@
   :root[data-look="duck-pond"] .traffic-packet::before {animation:none;transform:translateY(-5px);}
   :root[data-look="duck-pond"] .traffic-packet::after {animation:none;opacity:1;}
 }
-
-.route-packets {display:none;}
-:root[data-look="duck-pond"] .download-route {position:relative;isolation:isolate;align-items:flex-start;}
-:root[data-look="duck-pond"] .download-route-node {position:relative;z-index:1;}
-:root[data-look="duck-pond"] .route-icon {background:var(--surface);}
-:root[data-look="duck-pond"] .download-route-link {border:0;}
-:root[data-look="duck-pond"] .download-route-link i {display:none;}
-:root[data-look="duck-pond"] .route-packets {display:block;position:absolute;z-index:0;transform:translateY(-50%);pointer-events:none;}
-:root[data-look="duck-pond"] .route-packets::before,:root[data-look="duck-pond"] .route-packets::after {content:"";position:absolute;left:0;right:0;}
-:root[data-look="duck-pond"] .packet-lane {position:absolute;inset:0;}
-:root[data-look="duck-pond"] .route-packets .traffic-packet {position:absolute;left:0;display:block;translate:0 -50%;animation-name:route-packet-travel;animation-timing-function:linear;animation-iteration-count:infinite;animation-fill-mode:both;}
-:root[data-look="duck-pond"] .packet-lane-upload .traffic-packet {animation-direction:reverse;}
-:root[data-look="duck-pond"] .download-flow[data-active="false"] .route-packets {visibility:hidden;}
-@keyframes route-packet-travel {from{transform:translateX(-20px);}to{transform:translateX(var(--packet-distance));}}
-:root[data-look="duck-pond"][data-reduced-motion="true"] .traffic-packet {animation:none!important;left:var(--packet-rest);}
-@media(prefers-reduced-motion:reduce) {:root[data-look="duck-pond"] .traffic-packet {animation:none!important;left:var(--packet-rest);}}

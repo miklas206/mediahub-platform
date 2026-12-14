@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import re
 import time
 import unicodedata
@@ -52,6 +53,7 @@ class RssWorker:
             connection.execute("CREATE TABLE IF NOT EXISTS rss_observations (feed TEXT NOT NULL, token TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(feed,token))")
 
         with database() as connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS rss_pending_starts (torrent_hash TEXT PRIMARY KEY, feed TEXT NOT NULL, revision TEXT NOT NULL)")
             feed_uploads.migrate(connection)
 
     def observe(self, feed, token, article, status):
@@ -77,11 +79,39 @@ class RssWorker:
             raise HTTPException(422, "Choose an approved download folder")
         return "/downloads" + ("/" + folder if folder else "")
 
+    @staticmethod
+    def revision(feed):
+        return hashlib.sha256(json.dumps(feed, sort_keys=True).encode()).hexdigest()
+
+    async def start_pending(self):
+        with self.database() as connection:
+            pending = connection.execute("SELECT torrent_hash,feed,revision FROM rss_pending_starts").fetchall()
+        for identifier, feed_id, revision in pending:
+            feed = next((row for row in self.rows("feeds") if row["id"] == feed_id), None)
+            if not feed or not feed.get("enabled") or self.revision(feed) != revision:
+                with self.database() as connection:
+                    connection.execute("DELETE FROM rss_pending_starts WHERE torrent_hash=?", (identifier,))
+                continue
+            if self.cleanup:
+                policy = self.cleanup.public(identifier)
+                if policy.get("status") not in {"active", "disabled"}:
+                    self.reports[feed_id] = "Cleanup preparation pending; torrent added paused"
+                    continue
+            if not (await self.vpn_status()).get("downloadsEnabled"):
+                return
+            self.destination(feed)
+            await self.qbit("/api/v2/torrents/topPrio", "POST", {"hashes": identifier})
+            await self.qbit("/api/v2/torrents/start", "POST", {"hashes": identifier})
+            with self.database() as connection:
+                connection.execute("DELETE FROM rss_pending_starts WHERE torrent_hash=?", (identifier,))
+            self.reports[feed_id] = "Torrent tilføjet til VPN-downloadkø"
+
     async def tick(self):
         async with self.lock:
             self.metadata_budget = 6
             if not (await self.vpn_status()).get("downloadsEnabled"):
                 return
+            await self.start_pending()
             feeds = [row for row in self.rows("feeds") if row.get("enabled")][:20]
             if not feeds:
                 return
@@ -98,16 +128,39 @@ class RssWorker:
                     self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
 
     async def process(self, feed, items):
-        if urlsplit(feed["url"]).netloc != "nordicbytes.org":
+        second_id = self.second_id(feed)
+        sources = [(feed["id"], feed["url"])]
+        if feed.get("second_url"):
+            sources.append((second_id, feed["second_url"]))
+        elif "MediaSeed-RSS-" + second_id in items:
+            await self.qbit("/api/v2/rss/removeItem", "POST", {"path": "MediaSeed-RSS-" + second_id})
+        reports = []
+        for source_id, url in sources:
+            try:
+                await self.process_source(feed, items, source_id, url)
+            except Exception:
+                if len(sources) == 1:
+                    raise
+                self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
+            reports.append(self.reports.get(feed["id"], ""))
+        self.reports[feed["id"]] = " · ".join(dict.fromkeys(reports))
+
+    @staticmethod
+    def second_id(feed):
+        return feed.get("second_id") or hashlib.sha256(("rss-2:" + feed["id"]).encode()).hexdigest()[:24]
+
+    async def process_source(self, feed, items, source_id, url):
+        if urlsplit(url).netloc != "nordicbytes.org":
             self.reports[feed["id"]] = "Kun NordicBytes-feeds er aktiveret endnu"
             return
         destination = self.destination(feed)
-        item_path = "MediaSeed-RSS-" + feed["id"]
+        item_path = "MediaSeed-RSS-" + source_id
         item = items.get(item_path)
         if not isinstance(item, dict):
             configured = {"MediaSeed-RSS-" + row["id"] for row in self.rows("feeds")}
+            configured.update("MediaSeed-RSS-" + self.second_id(row) for row in self.rows("feeds") if row.get("second_url"))
             stale = [path for path, row in items.items()
-                     if isinstance(row, dict) and row.get("url") == feed["url"]
+                     if isinstance(row, dict) and row.get("url") == url
                      and re.fullmatch(r"MediaSeed-RSS-[a-f0-9]{24}", path)
                      and path not in configured]
             if stale:
@@ -120,10 +173,10 @@ class RssWorker:
                 raise ValueError("Invalid client categories")
             if item_path not in categories:
                 await self.qbit("/api/v2/torrents/createCategory", "POST", {"category": item_path, "savePath": destination})
-            await self.qbit("/api/v2/rss/addFeed", "POST", {"url": feed["url"], "path": item_path})
+            await self.qbit("/api/v2/rss/addFeed", "POST", {"url": url, "path": item_path})
             self.reports[feed["id"]] = "Feed oprettet i VPN-klienten; afventer poster"
             return
-        if item.get("url") != feed["url"]:
+        if item.get("url") != url:
             await self.qbit("/api/v2/rss/removeItem", "POST", {"path": item_path})
             self.reports[feed["id"]] = "Feedadresse ændret; synkroniserer"
             return
@@ -148,7 +201,7 @@ class RssWorker:
             address = urlsplit(link)
             if address.scheme != "https" or address.netloc != "nordicbytes.org" or not re.match(r"^/torrents?/download/[^/]+", address.path) or address.fragment:
                 continue
-            token = hashlib.sha256((feed["id"] + "\n" + str(article.get("id", "")) + "\n" + link).encode()).hexdigest()
+            token = hashlib.sha256((source_id + "\n" + str(article.get("id", "")) + "\n" + link).encode()).hexdigest()
             with self.database() as connection:
                 if connection.execute("SELECT 1 FROM rss_history WHERE token=?", (token,)).fetchone():
                     self.observe(feed, observation, article, 'already_processed')
@@ -194,13 +247,19 @@ class RssWorker:
             if next((row for row in self.rows("feeds") if row["id"] == feed["id"]), None) != feed:
                 self.reports[feed["id"]] = "Feed changed; waiting for the next refresh"
                 return
+            policy = CleanupPolicy(**(feed.get('cleanup') or {}))
+            if policy.mode != 'never':
+                if not self.cleanup:
+                    raise HTTPException(409, "Automatic cleanup unavailable; import blocked")
+                # Local admission failures must not create an uncertain import.
+                # Old intents remain blocked; only new articles reach this gate.
+                self.cleanup.require_capacity()
             with self.database() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 if connection.execute("SELECT 1 FROM rss_history WHERE token IN (?,?)", (token, file_token)).fetchone():
                     continue
                 connection.execute("INSERT INTO rss_history VALUES (?,?,?,strftime('%s','now'),NULL)", (token, feed["id"], "intent"))
                 connection.execute("INSERT INTO rss_history VALUES (?,?,?,strftime('%s','now'),NULL)", (file_token, feed["id"], "intent"))
-            policy = CleanupPolicy(**(feed.get('cleanup') or {}))
             async def import_stopped(qbit, ratio, **args):
                 payload = {"stopped": "true", "paused": "true", "savepath": destination, "autoTMM": "false", "ratioLimit": str(ratio), "seedingTimeLimit": "2940", "category": item_path}
                 if args.get('tag'):
@@ -210,9 +269,9 @@ class RssWorker:
             if policy.mode != 'never':
                 if not self.cleanup:
                     raise HTTPException(409, "Automatic cleanup unavailable; import blocked")
-                outcome = await self.cleanup.add(import_stopped, policy, feed['ratio'], content=content, start=False)
+                outcome = await self.cleanup.add(import_stopped, policy, feed.get('ratio', 1), content=content, start=False)
             else:
-                outcome = await import_stopped(self.qbit, feed['ratio'])
+                outcome = await import_stopped(self.qbit, feed.get('ratio', 1))
             identifiers = outcome.get("added_torrent_ids", []) if isinstance(outcome, dict) else []
             if outcome.get("success_count") != 1 or outcome.get("failure_count") != 0 or len(identifiers) != 1 or not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", str(identifiers[0])):
                 self.observe(feed, observation, article, 'import_unconfirmed')
@@ -223,18 +282,8 @@ class RssWorker:
             with self.database() as connection:
                 feed_uploads.record(connection, feed["id"], identifier, article.get("title", ""), time.time())
                 connection.execute("UPDATE rss_history SET status='added',torrent_hash=? WHERE token IN (?,?)", (identifier, token, file_token))
-            current = next((row for row in self.rows("feeds") if row["id"] == feed["id"]), None)
-            if outcome.get('cleanupPending'):
-                self.reports[feed['id']] = 'Cleanup preparation pending; torrent added paused'
-                continue
-            if current == feed and (await self.vpn_status()).get("downloadsEnabled"):
-                self.destination(feed)
-                await self.qbit("/api/v2/torrents/topPrio", "POST", {"hashes": identifier})
-                await self.qbit("/api/v2/torrents/start", "POST", {"hashes": identifier})
-                self.reports[feed["id"]] = "Torrent tilføjet til VPN-downloadkø"
-            else:
-                self.reports[feed["id"]] = "Torrent tilføjet stoppet; feed eller VPN ændret"
-                return
+                connection.execute("INSERT OR REPLACE INTO rss_pending_starts VALUES (?,?,?)", (identifier, feed["id"], self.revision(feed)))
+            await self.start_pending()
             # Continue through the received batch, still bounded by metadata_budget.
             # Existing client queue limits decide how many actually download.
         self.reports[feed["id"]] = "Afventer nye poster efter startdato"

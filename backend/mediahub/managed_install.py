@@ -117,6 +117,11 @@ class ManagedInstaller:
         if dependencies:
             dependencies.require_ready()
         recipe, digest = self.recipe(package)
+        if self.svc.platform_update._host_capability("storageController"):
+            from mediahub.storage_control import host_request
+
+            kind = package.rsplit(".", 1)[-1]
+            await host_request(self.svc, "POST", "/install-check/" + kind, {})
         for item in recipe["containers"]:
             await self.manager.docker("GET", "/images/" + item["spec"]["Image"] + "/json")
             for volume in item.get("volumes", []):

@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from app_package_fetch import retrieve
-from storage_host import StorageHost
+from storage_host import StorageError, StorageHost
 
 
 class Prerequisite(Exception):
@@ -117,6 +117,10 @@ def install(root, app, location_id):
         if not location or (app == "video-downloader" and location.get("readOnly")):
             raise Prerequisite("Reconnect the selected storage or choose another location.")
         source = Path(location["source"])
+    try:
+        storage.install_check(app, location_id if source is not None else "")
+    except StorageError as error:
+        raise Prerequisite(str(error)) from None
     packages = root / "app-packages"
     packages.mkdir(mode=0o755, exist_ok=True)
     if (
@@ -221,7 +225,7 @@ if __name__ == "__main__":
         write_status(args.root, args.app, args.operation, state="running")
         result = install(args.root, args.app, args.location)
         write_status(args.root, args.app, args.operation, state="succeeded", **result)
-    except (Prerequisite, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (Prerequisite, StorageError, OSError, ValueError, subprocess.SubprocessError) as error:
         message = (
             str(error)
             if isinstance(error, Prerequisite)

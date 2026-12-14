@@ -18,9 +18,12 @@ bootstrap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bootstrap)
 
 
-@pytest.mark.skipif(not shutil.which("powershell.exe"), reason="Windows PowerShell required")
+POWERSHELL = shutil.which("powershell.exe") or shutil.which("pwsh")
+
+
+@pytest.mark.skipif(not POWERSHELL, reason="PowerShell interpreter required")
 @pytest.mark.parametrize("scenario", ["update", "cancel", "missing-volume"])
-def test_desktop_update_preserves_existing_installation(scenario):
+def test_desktop_update_preserves_existing_installation(scenario, tmp_path):
     script = Path(__file__).resolve().parents[1] / "scripts/install-docker.ps1"
     command = r"""
 $ErrorActionPreference = 'Stop'
@@ -46,9 +49,11 @@ $failed = $false
 try { & $scriptPath -InstallDirectory 'C:\MediaHub-Test' -Update } catch { $failed = $true; $failureMessage = $_.Exception.Message }
 [pscustomobject]@{ calls = $global:desktopUpdateCalls; failed = $failed; message = $failureMessage } | ConvertTo-Json -Compress
 """.replace("__SCRIPT__", str(script).replace("'", "''")).replace("__SCENARIO__", scenario)
+    if os.name != "nt":
+        command = command.replace(r"C:\MediaHub-Test", str(tmp_path).replace("'", "''"))
     result = subprocess.run(
         [
-            "powershell.exe",
+            POWERSHELL,
             "-NoProfile",
             "-NonInteractive",
             "-ExecutionPolicy",
@@ -66,6 +71,10 @@ try { & $scriptPath -InstallDirectory 'C:\MediaHub-Test' -Update } catch { $fail
     assert not any("volume create" in call or " run " in call for call in calls)
     assert not any("prune" in call or "down" in call for call in calls)
     assert outcome["failed"] is (scenario == "missing-volume"), outcome
+    if scenario != "missing-volume":
+        assert sorted(
+            call.split()[2] for call in calls if call.startswith("volume inspect ")
+        ) == sorted("mediahub-guided-" + name for name in bootstrap.VOLUMES)
     builds = [call for call in calls if call.startswith("build ")]
     assert len(builds) == (2 if scenario == "update" else 0)
     if scenario == "update":

@@ -646,3 +646,56 @@ def test_embedded_bootstraps_host_without_building_optional_app_images(tmp_path,
     policy.write_text('{"existing":true}')
     module.provision(root, "192.168.1.50", tmp_path, host_only=True)
     assert json.loads(policy.read_text()) == {"existing": True}
+
+
+def test_conversion_worker_upgrade_only_owned_idle_no_queue_rewrites(tmp_path, monkeypatch):
+    cfg = {"name": "mediahub-mediaseed", "services": {"app": {}}}
+    commit = "1" * 40
+    assert module.stage_converter(tmp_path, cfg, [], tmp_path, commit) is None
+    queue = tmp_path / "conversion-state"
+    queue.mkdir()
+    bind = {"type": "bind", "source": str(queue), "target": "/conversion"}
+    cfg["services"]["app"]["volumes"] = [bind]
+    labels = {
+        "org.mediahub.package": "org.mediahub.mediaseed-converter",
+        "com.docker.compose.service": "conversion-worker",
+        "com.docker.compose.project": "mediahub-mediaseed",
+    }
+    worker = {"labels": labels, "volumes": [bind], "image": "mediahub-mediaseed-converter:prior"}
+    cfg["services"]["conversion-worker"] = worker
+    source = tmp_path / "mediaseed"
+    source.mkdir()
+    (source / "conversion_worker.py").write_text("pass")
+    request = queue / ("a" * 32 + ".request.json")
+    request.write_text('{"job":1}')
+    status = queue / ("a" * 32 + ".status.json")
+    for state in [None, "queued", "running", "paused"]:
+        if state:
+            status.write_text(json.dumps({"state": state}))
+        with pytest.raises(ValueError, match="active conversions"):
+            module.stage_converter(tmp_path, cfg, [], tmp_path, commit)
+    status.write_text('{"state":"ready"}')
+    ident = "sha256:" + "2" * 64
+    before = [{"Config": {"Image": worker["image"], "Labels": labels}, "Image": ident}]
+    calls = []
+
+    def run(*args):
+        calls.append(args)
+        return json.dumps([{"Id": ident}])
+
+    monkeypatch.setattr(module, "run", run)
+    assert module.stage_converter(tmp_path, cfg, before, tmp_path, commit) == queue
+    assert worker["image"].endswith("source-" + commit[:16])
+    assert any("build" in call and "--network" in call and "none" in call for call in calls)
+    assert request.read_text() == '{"job":1}' and status.read_text() == '{"state":"ready"}'
+    beat = queue / "worker.json"
+    beat.write_text(json.dumps({"ready": True, "at": 1, "capabilities": ["conversion-audio-v2"]}))
+    with pytest.raises(ValueError, match="readiness"):
+        module.verify_converter(queue, 2, timeout=0)
+    module.verify_converter(queue, 0, timeout=0)
+    worker["volumes"] = [dict(bind, source="/different")]
+    with pytest.raises(ValueError, match="ownership"):
+        module.idle_conversion_queue(tmp_path, cfg)
+    worker["labels"] = {}
+    with pytest.raises(ValueError, match="Unrecognized"):
+        module.idle_conversion_queue(tmp_path, cfg)

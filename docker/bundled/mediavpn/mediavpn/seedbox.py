@@ -13,34 +13,79 @@ from pathlib import Path, PurePosixPath
 
 from fastapi import HTTPException
 
+from mediavpn.search import READS as SEARCH_READS, WRITES as SEARCH_WRITES, RPC as SEARCH_RPC, validate as validate_search
+from mediavpn.move_location import PREPARE_MOVE_CODE
+from mediavpn.transfer_settings import TransferSettings, FIELDS
+
 from mediavpn.diagnostics import container_fields, emit, error_fields, trace
+from mediavpn.incomplete import PREPARE_INCOMPLETE_CODE
 
 CLIENT_OWNER = "org.mediahub.mediavpn.seedbox"
 CLIENT_NAME = "mediavpn-mediaseed-client"
 ALLOWED_READS = {"app/version", "app/preferences", "torrents/info", "torrents/categories", "transfer/info", "torrents/properties", "torrents/files", "torrents/trackers", "sync/torrentPeers", "rss/items", "rss/torrent"}
-ALLOWED_WRITES = {"torrents/add", "torrents/start", "torrents/stop", "torrents/recheck", "torrents/delete", "torrents/setShareLimits", "torrents/setFilePriority", "torrents/createCategory", "torrents/topPrio", "rss/addFeed", "rss/removeItem", "rss/refreshItem"}
+ALLOWED_WRITES = {"torrents/setLocation", "torrents/add", "torrents/start", "torrents/stop", "torrents/recheck", "torrents/delete", "torrents/setShareLimits", "torrents/setFilePriority", "torrents/createCategory", "torrents/topPrio", "rss/addFeed", "rss/removeItem", "rss/refreshItem"}
 
-RPC_CODE = """
+ALLOWED_READS |= SEARCH_READS
+ALLOWED_WRITES |= SEARCH_WRITES
+
+RPC_CODE = PREPARE_INCOMPLETE_CODE + PREPARE_MOVE_CODE + SEARCH_RPC + """
 import base64,http.cookiejar,json,pathlib,re,sys,urllib.request,urllib.parse,urllib.error
 body=json.loads(base64.b64decode(sys.argv[1]))
 endpoint='http://127.0.0.1:8080/api/v2/'
-opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+search_request=body['path'].startswith('search/')
+cookies=http.cookiejar.MozillaCookieJar('/config/mediaseed-search.cookies') if search_request else http.cookiejar.CookieJar()
+if search_request:
+    try:cookies.load(ignore_discard=True,ignore_expires=True)
+    except (OSError,http.cookiejar.LoadError):pass
+opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(cookies))
 def send(path,data=None,content_type='application/x-www-form-urlencoded'):
     request=urllib.request.Request(endpoint+path,data=data,headers={'Referer':'http://127.0.0.1:8080','Content-Type':content_type})
     with opener.open(request,timeout=8) as response:
         raw=response.read(8*1024*1024+1)
         if len(raw)>8*1024*1024:raise ValueError('Client response too large')
         return {'status':response.status,'body':base64.b64encode(raw).decode()}
+def transfer_info():
+    result=send('transfer/info')
+    try:
+        values=json.loads(base64.b64decode(result['body']))
+        totals=json.loads(base64.b64decode(send('sync/maindata?rid=0')['body'])).get('server_state',{})
+        if not isinstance(values,dict) or not isinstance(totals,dict):return result
+        for key in ('alltime_ul','alltime_dl'):
+            value=totals.get(key)
+            if type(value) is int and 0<=value<=2**63-1:values[key]=value
+        result['body']=base64.b64encode(json.dumps(values).encode()).decode()
+    except (KeyError,ValueError,TypeError,urllib.error.URLError,OSError):
+        pass
+    return result
 try:
     password=pathlib.Path('/secrets/qbit-password').read_text().strip()
-    send('auth/login',urllib.parse.urlencode({'username':'mediaseed','password':password}).encode())
+    authenticated=False
+    if search_request and list(cookies):
+        try:send('app/version');authenticated=True
+        except urllib.error.HTTPError as error:
+            if error.code not in (401,403):raise
+    if not authenticated:send('auth/login',urllib.parse.urlencode({'username':'mediaseed','password':password}).encode())
+    if search_request:
+        import os
+        cookies.save(ignore_discard=True,ignore_expires=True);os.chmod(cookies.filename,0o600)
     payload=body.get('payload') or {}
-    destination=payload.get('savepath',payload.get('savePath'))
+    if body['path']=='torrents/add' and payload.get('skip_checking')!='true':
+        try:
+            payload['downloadPath']=prepare_incomplete(payload['savepath'])
+            payload['useDownloadPath']='true'
+            payload['autoTMM']='false'
+        except OSError:
+            print(json.dumps({'status':409,'body':'','error':'incomplete_storage_unavailable'}))
+            raise SystemExit(0)
+    destination=payload.get('location',payload.get('savepath',payload.get('savePath')))
     if destination:
         target=pathlib.Path(destination)
         if target.resolve()!=target:raise ValueError('Download directory contains symlinks')
-    if body['path']=='mediaseed/status':
-        values={path:send(path+query) for path,query in [('app/preferences',''),('torrents/info','?limit=500'),('transfer/info',''),('app/version','')]}
+    if body['path']=='torrents/setLocation':prepare_move(payload['hashes'],target,send)
+    if search_request:
+        result=native_search(body['path'],payload,send)
+    elif body['path']=='mediaseed/status':
+        values={path:(transfer_info() if path=='transfer/info' else send(path+query)) for path,query in [('app/preferences',''),('torrents/info','?limit=500'),('transfer/info',''),('app/version','')]}
         result={'status':200,'body':base64.b64encode(json.dumps(values).encode()).decode()}
     elif body['path']=='rss/torrent':
         class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -54,7 +99,7 @@ try:
             if len(raw)>4*1024*1024 or not raw.startswith(b'd') or not raw.endswith(b'e'):raise ValueError('Invalid torrent')
             result={'status':response.status,'body':base64.b64encode(raw).decode()}
     elif body['method']=='GET':
-        result=send(body['path']+('?' + urllib.parse.urlencode(payload) if payload else ''))
+        result=transfer_info() if body['path']=='transfer/info' else send(body['path']+('?' + urllib.parse.urlencode(payload) if payload else ''))
     elif body.get('file_path'):
         boundary='mediaseed-internal-upload'
         chunks=[]
@@ -155,9 +200,55 @@ class Seedbox:
 
     def download_limit(self):
         value = self.settings().get("maxActiveDownloads", 8)
-        if type(value) is not int or not 1 <= value <= 100:
+        if type(value) is not int or (value != -1 and not 1 <= value <= 100):
             raise ValueError("Invalid saved download limit")
         return value
+
+    def saved_transfer_preferences(self):
+        saved = self.settings().get("transferLimits")
+        if saved is None:
+            return {}
+        # The legacy download endpoint remains authoritative for the download queue.
+        model = TransferSettings.model_validate({**saved, "maxActiveDownloads": self.download_limit()})
+        return {native: getattr(model, field) for field, native in FIELDS.items() if field != "maxActiveDownloads"}
+
+    def transfer_settings(self, requested=None):
+        with self.lock:
+            if not self.status()["ready"]:
+                raise HTTPException(409, "Connect a verified MediaVPN torrent client before changing connection settings")
+            child = self.child()
+            def read():
+                response = self.execute(child, "app/preferences", "GET", {})
+                return json.loads(base64.b64decode(response["body"]))
+            try:
+                previous = read()
+                current = TransferSettings.from_preferences(previous)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise HTTPException(503, "Connection settings are unavailable. Connect the torrent client and try again.") from None
+            if requested is None:
+                return current.model_dump()
+            desired = requested.preferences()
+            try:
+                self.execute(child, "app/setPreferences", "POST", {"json": json.dumps(desired)})
+                actual = read()
+                if any(type(actual.get(key)) is not type(value) or actual.get(key) != value for key, value in desired.items()):
+                    raise ValueError("Client did not apply connection settings")
+                values = requested.model_dump()
+                settings = {**self.settings(), "maxActiveDownloads": values.pop("maxActiveDownloads"), "transferLimits": values}
+                temporary = self.path.with_suffix(".tmp")
+                temporary.write_text(json.dumps(settings))
+                temporary.chmod(0o600)
+                temporary.replace(self.path)
+            except Exception:
+                try:
+                    self.execute(child, "app/setPreferences", "POST", {"json": json.dumps({key: previous[key] for key in desired if key in previous})})
+                except Exception:
+                    pass
+                raise HTTPException(503, "Connection settings could not be verified. Reload before trying again.") from None
+            finally:
+                self.read_cache.clear()
+                self.status_snapshot = None
+            return requested.model_dump()
 
     def rss_interval(self):
         value = self.settings().get("rssRefreshMinutes", 5)
@@ -276,11 +367,11 @@ class Seedbox:
                     self.create(vpn, generation, observed["forwardedPort"])
                     self.error = "Torrent client is restarting with its separate public port"
                     return
-                if preferences.get("current_network_interface") != "tun0" or preferences.get("listen_port") != observed["forwardedPort"] or preferences.get("upnp") or preferences.get("max_active_downloads") != self.download_limit() or not preferences.get("queueing_enabled") or preferences.get("rss_refresh_interval") != self.rss_interval() or not preferences.get("rss_processing_enabled") or preferences.get("rss_auto_downloading_enabled"):
-                    self.execute(child, "app/setPreferences", "POST", {"json": json.dumps({"current_network_interface": "tun0", "listen_port": observed["forwardedPort"], "upnp": False, "random_port": False, "max_active_downloads": self.download_limit(), "max_active_torrents": -1, "max_active_uploads": -1, "queueing_enabled": True, "rss_processing_enabled": True, "rss_auto_downloading_enabled": False, "rss_refresh_interval": self.rss_interval()})})
+                if any(preferences.get(key) != value for key, value in self.saved_transfer_preferences().items()) or preferences.get("current_network_interface") != "tun0" or preferences.get("listen_port") != observed["forwardedPort"] or preferences.get("upnp") or preferences.get("max_active_downloads") != self.download_limit() or not preferences.get("queueing_enabled") or preferences.get("rss_refresh_interval") != self.rss_interval() or not preferences.get("rss_processing_enabled") or preferences.get("rss_auto_downloading_enabled"):
+                    self.execute(child, "app/setPreferences", "POST", {"json": json.dumps({"current_network_interface": "tun0", "listen_port": observed["forwardedPort"], "upnp": False, "random_port": False, "max_active_downloads": self.download_limit(), "max_active_torrents": -1, "max_active_uploads": -1, "queueing_enabled": True, "rss_processing_enabled": True, "rss_auto_downloading_enabled": False, "rss_refresh_interval": self.rss_interval(), **self.saved_transfer_preferences()})})
                     response = self.execute(child, "app/preferences", "GET", {})
                     preferences = json.loads(base64.b64decode(response["body"]))
-                if preferences.get("current_network_interface") != "tun0" or preferences.get("listen_port") != observed["forwardedPort"] or preferences.get("upnp") or preferences.get("max_active_downloads") != self.download_limit() or not preferences.get("queueing_enabled") or not preferences.get("rss_processing_enabled") or preferences.get("rss_auto_downloading_enabled") or preferences.get("rss_refresh_interval") != self.rss_interval():
+                if any(preferences.get(key) != value for key, value in self.saved_transfer_preferences().items()) or preferences.get("current_network_interface") != "tun0" or preferences.get("listen_port") != observed["forwardedPort"] or preferences.get("upnp") or preferences.get("max_active_downloads") != self.download_limit() or not preferences.get("queueing_enabled") or not preferences.get("rss_processing_enabled") or preferences.get("rss_auto_downloading_enabled") or preferences.get("rss_refresh_interval") != self.rss_interval():
                     raise ValueError("Torrent interface or port not bound")
                 self.error = None
             except Exception as error:
@@ -372,7 +463,16 @@ class Seedbox:
         sample = self.status_snapshot
         if sample and time.monotonic() - sample[0] < 10:
             return dict(sample[1])
-        return {**self.settings(), "ready": False, "downloadsEnabled": False, "vpn": "unverified", "publicIp": None, "forwardedPort": None, "country": None, "checkedAt": None, "reason": "Afventer en ny VPN-status", "stale": True}
+        # Other profiles/helpers can delay the supervisor beyond the display TTL.
+        # Recheck the tunnel, namespace and client binding instead of treating a
+        # missed background sample as a disconnected VPN. Never reconcile here.
+        with self.lock:
+            sample = self.status_snapshot
+            if sample and time.monotonic() - sample[0] < 10:
+                return dict(sample[1])
+            observed = self.status()
+            self.status_snapshot = (time.monotonic(), observed)
+            return dict(observed)
 
     def refresh_snapshot(self):
         with self.lock:
@@ -464,6 +564,8 @@ class Seedbox:
             raise HTTPException(503, "Torrent client unavailable")
         response = json.loads(result.output)
         if response.get("status", 503) >= 400:
+            if response.get("error") == "incomplete_storage_unavailable":
+                raise HTTPException(409, "The destination's .incomplete folder is unavailable, read-only or on another filesystem")
             raise HTTPException(422 if response["status"] == 415 else 503, "Torrent client rejected the request")
         return response
 
@@ -486,11 +588,14 @@ class Seedbox:
             item_path = payload.get("path", payload.get("itemPath"))
             if item_path is not None and not re.fullmatch(r"MediaSeed-RSS-[a-f0-9]{24}", str(item_path)):
                 raise HTTPException(422, "Invalid RSS feed path")
-        if method == "POST":
+        if path.startswith("search/"):
+            validate_search(path, method, payload)
+        elif method == "POST":
             fields = {
-                "torrents/add": {"urls", "stopped", "paused", "savepath", "ratioLimit", "seedingTimeLimit", "shareLimitAction", "category", "tags"},
+                "torrents/add": {"urls", "stopped", "paused", "savepath", "ratioLimit", "seedingTimeLimit", "shareLimitAction", "category", "tags", "downloadPath", "useDownloadPath", "autoTMM", "skip_checking"},
                 "torrents/start": {"hashes"}, "torrents/stop": {"hashes"},
                 "torrents/recheck": {"hashes"},
+                "torrents/setLocation": {"hashes", "location"},
                 "torrents/delete": {"hashes", "deleteFiles"},
                 "torrents/setShareLimits": {"hashes", "ratioLimit", "seedingTimeLimit", "inactiveSeedingTimeLimit", "shareLimitAction"},
                 "torrents/setFilePriority": {"hash", "id", "priority"},
@@ -505,6 +610,9 @@ class Seedbox:
                 # qBittorrent 5.2 requires this field for setShareLimits. Keep
                 # older callers compatible while preventing global auto-delete.
                 payload = {**payload, "shareLimitAction": "Stop"}
+            if path == "torrents/setLocation":
+                if not self.valid_download_path(payload.get("location", "")) or ".incomplete" in payload["location"].split("/"):
+                    raise HTTPException(422, "Choose an approved final destination folder")
             if path == "torrents/createCategory":
                 if not re.fullmatch(r"MediaSeed-RSS-[a-f0-9]{24}", str(payload.get("category", ""))) or not self.valid_download_path(payload.get("savePath", "")):
                     raise HTTPException(422, "Invalid RSS category")
@@ -519,6 +627,24 @@ class Seedbox:
                     raise HTTPException(422, "Choose a consistent torrent start mode")
                 if not self.valid_download_path(payload.get("savepath", "")):
                     raise HTTPException(422, "Invalid download path")
+                destination = payload["savepath"]
+                if ".incomplete" in destination.split("/"):
+                    raise HTTPException(422, "Choose the final download folder, not .incomplete")
+                staging = destination + "/.incomplete"
+                if payload.get("skip_checking", "false") not in {"true", "false"}:
+                    raise HTTPException(422, "Invalid verified seeding mode")
+                if payload.get("skip_checking") == "true":
+                    if not content or "urls" in payload or payload["stopped"] != "true":
+                        raise HTTPException(422, "Verified seeding requires a torrent file added stopped")
+                    if "downloadPath" in payload or payload.get("useDownloadPath", "false") != "false" or payload.get("autoTMM", "false") != "false":
+                        raise HTTPException(422, "Verified seeding must use the existing final files")
+                    payload = {**payload, "useDownloadPath": "false", "autoTMM": "false"}
+                else:
+                    if (payload.get("downloadPath", staging) != staging
+                            or payload.get("useDownloadPath", "true") != "true"
+                            or payload.get("autoTMM", "false") != "false"):
+                        raise HTTPException(422, "Incomplete downloads must stay inside the final destination")
+                    payload = {**payload, "downloadPath": staging, "useDownloadPath": "true", "autoTMM": "false"}
                 if content is None and not str(payload.get("urls", "")).startswith("magnet:?"):
                     raise HTTPException(422, "Expected a magnet or torrent file")
             if "ratioLimit" in payload:
@@ -529,7 +655,7 @@ class Seedbox:
                 except (ValueError, TypeError):
                     raise HTTPException(422, "Invalid seeding policy") from None
         with self.lock:
-            if method != "GET":
+            if method != "GET" and not path.startswith("search/"):
                 self.read_cache.clear()
                 self.status_snapshot = None
                 self.reconcile()
@@ -541,10 +667,10 @@ class Seedbox:
                 raise HTTPException(422, "Choose whether download files should be deleted")
             key = (path, json.dumps(payload, sort_keys=True))
             cached = self.read_cache.get(key) if method == "GET" else None
-            if cached and time.monotonic() - cached[0] < 7:
+            if cached and not path.startswith("search/") and time.monotonic() - cached[0] < 7:
                 return dict(cached[1])
             result = self.execute(self.child(), path, method, payload, content)
-            if method == "GET" and path != "rss/torrent":
+            if method == "GET" and path != "rss/torrent" and not path.startswith("search/"):
                 if len(self.read_cache) >= 64:
                     self.read_cache.clear()
                 self.read_cache[key] = (time.monotonic(), result)
