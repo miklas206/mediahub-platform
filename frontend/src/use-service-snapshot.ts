@@ -44,10 +44,10 @@ export function useRuntimeSnapshot(appId: string) {
 }
 
 // Navigation reuses the last observation; auth transitions clear the same store.
-export function usePageSnapshot<T>(path: string, interval = 30000) {
+export function usePageSnapshot<T>(path: string, interval = 30000, enabled = true) {
   const key = `page:${path}`;
   const snapshot = useSyncExternalStore(serviceSnapshots.subscribe, () => serviceSnapshots.get<T>(key));
-  useEffect(() => serviceSnapshots.acquire(key, interval, signal => api<T>(path, "GET", undefined, signal)), [key, path, interval]);
+  useEffect(() => enabled ? serviceSnapshots.acquire(key, interval, signal => api<T>(path, "GET", undefined, signal)) : undefined, [key, path, interval, enabled]);
   const reload = useCallback(() => { void serviceSnapshots.refresh(key); }, [key]);
   return {...snapshot, reload};
 }

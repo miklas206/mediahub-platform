@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4
@@ -71,6 +72,29 @@ from mediahub.windows_share import WindowsShareService
 from mediahub.windows_share_api import router as windows_share_router
 
 logger = logging.getLogger("mediahub.core")
+
+
+# Vite's immutable filenames contain an eight-character content hash. Never cache
+# an HTML fallback, API response or unversioned public file as an immutable asset.
+VERSIONED_ASSET = re.compile(
+    r"assets/[A-Za-z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?|svg|webp|png|jpg|avif)"
+)
+
+
+def accepts_gzip(header: str) -> bool:
+    quality = {}
+    for part in header.lower().split(","):
+        coding, *params = part.strip().split(";")
+        weight = 1.0
+        for param in params:
+            key, _, value = param.strip().partition("=")
+            if key.strip() == "q":
+                try:
+                    weight = float(value)
+                except ValueError:
+                    weight = 0
+        quality[coding.strip()] = 0 < weight <= 1
+    return quality.get("gzip", quality.get("*", False))
 
 
 def create_app(config: Config | None = None) -> FastAPI:
@@ -351,7 +375,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.include_router(router, prefix="/api", include_in_schema=False)
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def frontend(path: str):
+    async def frontend(path: str, request: Request):
         if path.startswith("api/"):
             raise DomainError("not_found", "API endpoint not found", 404)
         root = config.frontend_dir.resolve()
@@ -359,9 +383,28 @@ def create_app(config: Config | None = None) -> FastAPI:
         if not target.is_relative_to(root):
             raise DomainError("not_found", "Resource not found", 404)
         if target.is_file():
-            return FileResponse(target)
+            if VERSIONED_ASSET.fullmatch(path):
+                headers = {
+                    "Cache-Control": "public, max-age=31536000, immutable",
+                    "Vary": "Accept-Encoding",
+                }
+                compressed = target.with_name(target.name + ".gz")
+                if (
+                    "range" not in request.headers
+                    and accepts_gzip(request.headers.get("accept-encoding", ""))
+                    and compressed.is_file()
+                    and not compressed.is_symlink()
+                    and target.suffix in {".js", ".css"}
+                ):
+                    headers["Content-Encoding"] = "gzip"
+                    mime = "text/css" if target.suffix == ".css" else "text/javascript"
+                    return FileResponse(compressed, media_type=mime, headers=headers)
+                return FileResponse(target, headers=headers)
+            return FileResponse(target, headers={"Cache-Control": "no-cache"})
+        if path.startswith("assets/"):
+            raise DomainError("not_found", "Asset not found", 404)
         if (root / "index.html").is_file():
-            return FileResponse(root / "index.html")
+            return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
         return failure(
             "frontend_not_built", "Build the frontend or open the Vite development server", 503
         )

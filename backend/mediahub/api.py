@@ -142,8 +142,28 @@ async def health(request: Request):
 
 
 @router.get("/auth/status")
-async def auth_status(request: Request):
-    return result({"needsSetup": services(request).auth.needs_setup()})
+async def auth_status(request: Request, include_session: bool = False):
+    """Public bootstrap. Only an absent or expired session maps to an anonymous user."""
+    svc = services(request)
+    if not include_session:
+        return result({"needsSetup": svc.auth.needs_setup()})
+    state = svc.setup.state()
+    identity = None
+    try:
+        user = svc.auth.authenticate(request.cookies.get(COOKIE))
+    except DomainError as exc:
+        if exc.status != 401 or exc.code != "unauthorized":
+            raise
+    else:
+        identity = {**user, **svc.settings.user_preferences(user["id"]).model_dump()}
+    return result(
+        {
+            "user": identity,
+            "needsSetup": identity is None and svc.auth.needs_setup(),
+            "setupRequired": state["setup_required"],
+            "defaultLanguage": svc.settings.default_language,
+        }
+    )
 
 
 @router.post("/auth/login")
@@ -611,7 +631,7 @@ async def logs(request: Request, user=Depends(authenticated)):
 
 
 @router.get("/events/stream")
-async def stream(request: Request, user=Depends(authenticated)):
+async def stream(request: Request, user=Depends(authenticated), initial_health: bool = True):
     svc = services(request)
     token = request.cookies.get(COOKIE)
     if len(svc.events.subscribers) >= 32:
@@ -623,7 +643,8 @@ async def stream(request: Request, user=Depends(authenticated)):
         try:
             yield "retry: 5000\n\n"
             yield svc.events.encode({"type": "system.status", "data": svc.snapshot})
-            for app in await _apps_with_health(svc):
+            # A shell with an in-flight /apps request needs only future changes.
+            for app in await _apps_with_health(svc) if initial_health else []:
                 yield svc.events.encode(
                     {
                         "type": "app.health.changed",

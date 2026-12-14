@@ -1,6 +1,6 @@
 import { Children, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
-import { t } from "./i18n";
+import { t } from "./startup-language";
 import { notificationSeason, NotificationSeasonArt, nextNotificationAnimal, type NotificationAnimal, type NotificationSeason } from "./notification-season";
 import "./notification-popup.css";
 

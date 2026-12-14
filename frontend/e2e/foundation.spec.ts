@@ -424,9 +424,9 @@ test("login, dashboard, SSE, mock lifecycle, settings and logout", async ({
   ).toBeVisible();
   await expect(setupReview.getByText("1", { exact: true })).toBeVisible();
   await page.goto("/store");
-  const activeAppsNavigation = page.locator(
-    '.sidebar nav a.active[href="/"]',
-  ).first();
+  const activeAppsNavigation = page
+    .locator('.sidebar nav a.active[href="/"]')
+    .first();
   const navigationGroup = page.locator(".sidebar nav");
   await expect(activeAppsNavigation).toBeVisible();
   const [activeNavigationBox, navigationBox] = await Promise.all([
@@ -515,4 +515,62 @@ test("login, dashboard, SSE, mock lifecycle, settings and logout", async ({
     page.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the login screen recovers from a temporary session failure without signing out", async ({
+  page,
+}) => {
+  let checks = 0;
+  const sessionPaths: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/(auth\/(status|me)|setup\/status)$/.test(path))
+      sessionPaths.push(path);
+  });
+  await page.route("**/api/v1/auth/status?**", async (route) => {
+    if (++checks > 1) return route.continue();
+    await route.fulfill({
+      status: 503,
+      json: { error: { message: "Temporarily offline" } },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".login-panel [role=status]")).toBeVisible();
+  await expect(page.locator("input[name=username]")).toHaveCount(0);
+  await page.locator(".login-panel button.primary").press("Enter");
+  await expect(page.locator("input[name=username]")).toBeEditable();
+  expect(sessionPaths).toEqual(["/api/v1/auth/status", "/api/v1/auth/status"]);
+});
+
+test("production gzip matches the final browser bundle", async ({
+  page,
+  request,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  const html = await page.goto("/");
+  expect(html?.headers()["cache-control"]).toContain("no-cache");
+  await expect(page.locator("input[name=username]")).toBeVisible();
+  const assets = await page
+    .locator('script[src^="/assets/"],link[rel="stylesheet"][href^="/assets/"]')
+    .evaluateAll((items) =>
+      items.map(
+        (item) => item.getAttribute("src") || item.getAttribute("href")!,
+      ),
+    );
+  expect(assets.length).toBeGreaterThanOrEqual(2);
+  for (const asset of assets) {
+    const identity = await request.get(asset, {
+      headers: { "Accept-Encoding": "identity" },
+    });
+    const gzip = await request.get(asset, {
+      headers: { "Accept-Encoding": "gzip" },
+    });
+    expect(gzip.headers()["content-encoding"]).toBe("gzip");
+    expect(gzip.headers()["cache-control"]).toContain("immutable");
+    expect(gzip.headers()["vary"]).toContain("Accept-Encoding");
+    expect((await gzip.body()).equals(await identity.body())).toBeTruthy();
+    expect((await gzip.text()).includes("__VITE_PRELOAD__")).toBeFalsy();
+  }
+  expect(pageErrors).toEqual([]);
 });

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { ShieldAlert, X } from "lucide-react";
-import { t, translateText } from "./i18n";
+import { t, translateText } from "./startup-language";
 import "./confirmation-dialog.css";
 
 type Options = { title?: string; confirmLabel?: string; danger?: boolean };

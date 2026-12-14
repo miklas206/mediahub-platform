@@ -50,6 +50,10 @@ def sync(source_root, destination):
 
             output = target / relative
             output.parent.mkdir(parents=True, exist_ok=True)
+            # The two Hub-specific builds use the same icon initialization as Core.
+            shared = Path(__file__).resolve().parents[1] / "frontend/public/brand/brand-icons.js"
+            if relative.as_posix() == kind + "/static/themes/brand-icons.js" and shared.is_file():
+                path = shared
             shutil.copyfile(path, output)
             content = output.read_bytes()
             if output.suffix.lower() in {

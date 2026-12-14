@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.104
+
+- Serve precompressed versioned assets and load admin routes after sign-in.
+- Read setup and session together. Show a retry screen for temporary failures and retain MFA checks.
+- Start the app grid from the local catalog and registry before independent service probes.
+
 ## 0.6.103
 
 - Check host prerequisites before installing managed applications and explain how to retry.

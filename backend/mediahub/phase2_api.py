@@ -672,8 +672,15 @@ async def import_preview(body: ImportSelection, request: Request, user=Depends(a
 
 
 @router.get("/catalog")
-async def catalog(request: Request, user=Depends(authenticated)):
-    return result(services(request).catalog.list())
+async def catalog(request: Request, user=Depends(authenticated), include_apps: bool = False):
+    catalog_entries = services(request).catalog.list()
+    if not include_apps:
+        return result(catalog_entries)
+    from mediahub.api import apps
+
+    # Keep slow remote health, integration and package probes out of the first grid.
+    registry = await apps(request, include_health=False, user=user)
+    return result({"catalog": catalog_entries, "apps": registry["data"]})
 
 
 @router.get("/catalog/{package_id}/configuration")

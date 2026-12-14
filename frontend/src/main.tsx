@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { Application } from "./ui";
+import { Application } from "./application";
 import { NotificationProvider } from "./notification-popup";
 import { ConfirmationProvider } from "./confirmation-dialog";
 import "./styles.css";

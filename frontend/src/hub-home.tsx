@@ -416,17 +416,20 @@ export function HubHome({
   const onAppRemoved = useCallback(() => {
     window.dispatchEvent(new Event("apps-changed"));
   }, []);
-  const catalog = usePageSnapshot<CatalogApp[]>("/catalog");
-  const metadata = usePageSnapshot<AppInfo[]>("/apps?include_health=false");
-  const reloadMetadata = metadata.reload;
-  const registeredApps = apps ?? metadata.data;
+  // This single local read never waits for Docker, a package probe or FjordHub.
+  const overview = usePageSnapshot<CatalogApp[] | { catalog: CatalogApp[]; apps: AppInfo[] }>("/catalog?include_apps=true");
+  const listing = Array.isArray(overview.data) ? {catalog: overview.data, apps: undefined} : overview.data;
+  const catalog = { ...overview, data: listing?.catalog };
+  const reloadMetadata = overview.reload;
+  const registeredApps = apps ?? listing?.apps;
+  const probe = !!overview.data || !!overview.error;
   const deployment = usePageSnapshot<FjordHubInstallation | null>(
-    "/fjordhub/deployment",
+    "/fjordhub/deployment", 30000, probe,
   );
-  const mediaseed = usePageSnapshot<MediaSeedStatus>("/mediaseed/status");
-  const mediavpn = usePageSnapshot<MediaSeedStatus>("/mediavpn/status");
-  const mediaUpload = usePageSnapshot<PackageStatus>("/app-packages/mediaupload", 15000);
-  const videoDownloader = usePageSnapshot<PackageStatus>("/app-packages/video-downloader", 15000);
+  const mediaseed = usePageSnapshot<MediaSeedStatus>("/mediaseed/status", 30000, probe);
+  const mediavpn = usePageSnapshot<MediaSeedStatus>("/mediavpn/status", 30000, probe);
+  const mediaUpload = usePageSnapshot<PackageStatus>("/app-packages/mediaupload", 15000, probe);
+  const videoDownloader = usePageSnapshot<PackageStatus>("/app-packages/video-downloader", 15000, probe);
   const reloadDeployment = deployment.reload;
   const reloadMediaSeed = mediaseed.reload;
   const reloadMediaVPN = mediavpn.reload;

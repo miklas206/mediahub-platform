@@ -36,8 +36,8 @@ vi.mock("./use-data", () => ({
 vi.mock("./use-service-snapshot", () => ({
   usePageSnapshot: (path: string) => ({
     data:
-      path === "/catalog"
-        ? [{ id: "org.mediahub.seedbox", availability: "available" }]
+      path === "/catalog?include_apps=true"
+        ? { catalog: [{ id: "org.mediahub.seedbox", availability: "available" }], apps: [] }
         : path.endsWith("/status")
           ? { configured: true, available: true, url: "https://app.example" }
           : null,

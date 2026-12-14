@@ -102,6 +102,10 @@ def test_live_stream_checks_initial_apps_concurrently_and_cleans_up():
         assert chunks[0] == "retry: 5000\n\n"
         assert chunks[1].startswith("event: system.status\n")
         assert len(chunks) == 5
+        started.clear()
+        changes = await stream(request, user={"id": "test"}, initial_health=False)
+        assert len([item async for item in changes.body_iterator]) == 2
+        assert not started
         assert all(chunk.startswith("event: app.health.changed\n") for chunk in chunks[2:])
         assert not events.subscribers
 

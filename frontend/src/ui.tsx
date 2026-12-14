@@ -4,7 +4,6 @@ import { NavIcon } from "./nav-icon";
 import {
   lazy,
   Suspense,
-  useCallback,
   useEffect,
   useState,
   type FormEvent,
@@ -17,13 +16,13 @@ import { serviceSnapshots } from "./service-snapshots";
 import { NotificationPopup } from "./notification-popup";
 import { fjordHubLink } from "./fjordhub-token-guide";
 import { canRunMaintenance, cleanupSpaceMessage, installedAppsHealth, type MaintenanceState } from "./maintenance-health";
-import { getLocale, translateText, setLanguage, t, useLanguage } from "./i18n";
+import { getLocale, translateText, t } from "./i18n";
 
 import { LanguageSettings } from "./language-settings";
 const GPUSetupCard = lazy(() => import("./gpu-setup").then(module => ({default: module.GPUSetupCard})));
 const StorageSettings = lazy(() => import("./storage-settings").then(module => ({default: module.StorageSettings})));
 const AppearanceSettings = lazy(() => import("./appearance-settings").then(module => ({default: module.AppearanceSettings})));
-import { setAccountAppearance, useAppearanceTheme } from "./appearance";
+
 import {
   useServiceReports,
 } from "./control-center";
@@ -49,7 +48,6 @@ import {
 } from "react-router-dom";
 import {
   Activity as ActivityIcon,
-  ArrowUpRight,
   Box,
   Bell,
   Download,
@@ -68,9 +66,8 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { api, setCsrf } from "./api";
+import { api } from "./api";
 import { bytes, uptime } from "./format";
-import { PlatformVersion } from "./platform-version";
 import { SidebarClock } from "./sidebar-clock";
 import { HubHome } from "./hub-home";
 const UsersPage = lazy(() => import("./users").then(module => ({default: module.UsersPage})));
@@ -90,15 +87,13 @@ import {
   IntegrationProvider,
   type Integration,
 } from "./integrations";
-import { HostsPage } from "./hosts";
+const HostsPage = lazy(() => import("./hosts").then(m => ({ default: m.HostsPage })));
 import {
   OperationProgress,
   type OperationState,
   type OperationStep,
 } from "./operation-progress";
-import {
-  SettingsExtensions,
-} from "./phase2";
+const SettingsExtensions = lazy(() => import("./phase2").then(m => ({ default: m.SettingsExtensions })));
 import type {
   Activity,
   AppInfo,
@@ -115,9 +110,6 @@ import type { AgentStatus } from "./phase2-types";
 import { useData } from "./use-data";
 import { batchAppHealthRefresh, trackLiveConnection, type LiveConnectionState } from "./app-events";
 
-const SetupWizard = lazy(() =>
-  import("./wizard").then((module) => ({ default: module.SetupWizard })),
-);
 const UpdatesPage = lazy(() =>
   import("./updates").then((module) => ({ default: module.UpdatesPage })),
 );
@@ -248,225 +240,10 @@ function Section({
   );
 }
 
-export function Application() {
-  useLanguage();
-  useAppearanceTheme();
-  const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
-  const [needsSetup, setNeedsSetup] = useState(false);
-  const [setupRequired, setSetupRequired] = useState(false);
-  const [connectionError, setConnectionError] = useState("");
-  const refresh = useCallback(async () => {
-    try {
-      const [status, installation] = await Promise.all([
-        api<{ needsSetup: boolean }>("/auth/status"),
-        api<{ setup_required: boolean; defaultLanguage?: "da" | "en" }>("/setup/status"),
-      ]);
-      setSetupRequired(installation.setup_required);
-      setNeedsSetup(status.needsSetup);
-      if (status.needsSetup) setLanguage(installation.defaultLanguage || "en");
-      if (!status.needsSetup) {
-        try {
-          const me = await api<User>("/auth/me");
-          setCsrf(me.csrf);
-          setLanguage(me.language || "en");
-          setAccountAppearance(me.appearance);
-          setUser(me);
-        } catch {
-          setUser(null);
-          setAccountAppearance(null);
-        }
-      }
-      setConnectionError("");
-    } catch {
-      setConnectionError(
-        "Cannot reach MediaHub. Check that the backend is running.",
-      );
-    } finally {
-      setReady(true);
-    }
-  }, []);
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  useEffect(() => {
-    if (!user || (user.totpRequired && !user.totpEnabled)) return;
-    const resume = new URLSearchParams(window.location.search).get("sso");
-    if (!resume) return;
-    const target = new URL(resume, window.location.origin);
-    if (target.origin === window.location.origin && target.pathname === "/api/v1/sso/authorize") window.location.replace(target.href);
-  }, [user]);
-  useEffect(() => {
-    const expired = () => {
-      setUser(null);
-      setCsrf("");
-      setLanguage("en");
-      setAccountAppearance(null);
-    };
-    window.addEventListener("session-expired", expired);
-    return () => window.removeEventListener("session-expired", expired);
-  }, []);
-  if (!ready) return <Loading />;
-  if (setupRequired)
-    return (
-      <Suspense fallback={<Loading />}>
-        <SetupWizard
-          user={user}
-          hasAdmin={!needsSetup}
-          onSignedIn={(value) => {
-            setCsrf(value.csrf);
-            setLanguage(value.language || "en");
-            setAccountAppearance(value.appearance);
-            setUser(value);
-            setNeedsSetup(false);
-          }}
-          onComplete={() => setSetupRequired(false)}
-        />
-      </Suspense>
-    );
-  if (!user)
-    return (
-      <Login
-        needsSetup={needsSetup}
-        error={connectionError}
-        retry={refresh}
-        onLogin={(value) => {
-          setCsrf(value.csrf);
-          setLanguage(value.language || "en");
-          setAccountAppearance(value.appearance);
-          setUser(value);
-        }}
-      />
-    );
-  if (user.role !== "administrator") return <MemberApps user={user} onLogout={async () => { await api("/auth/logout", "POST"); setUser(null); setCsrf(""); }} />;
-  return (
-    <Shell
-      key={user.id}
-      user={user}
-      onLogout={async () => {
-        await api("/auth/logout", "POST");
-        setUser(null);
-        setCsrf("");
-        setLanguage("en");
-        setAccountAppearance(null);
-      }}
-    />
-  );
-}
-
-function MemberApps({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
+export function MemberApps({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
   const apps = useData<{ id: string; name: string; openUrl?: string }[]>("/apps?include_health=false");
   if (user.totpRequired && !user.totpEnabled) return <main className="page stack"><Suspense fallback={<Loading />}><SecuritySettings /></Suspense><button onClick={() => window.location.reload()}>{t("Continue")}</button></main>;
   return <main className="page stack"><div className="panel-heading"><h1>MediaHub</h1><span>{user.username}</span><LanguageSettings compact /><button onClick={() => void onLogout()}>{t("Sign out")}</button></div>{apps.error && <NotificationPopup tone="danger">{apps.error}</NotificationPopup>}<section><h2>{t("My apps")}</h2><div className="apps-grid">{(apps.data || []).map(app => <article className="panel phase-content" key={app.id}><h3>{app.name}</h3>{app.openUrl ? <a className="primary" href={app.openUrl}>{t("Open app")}</a> : <span>{t("Login integration not configured")}</span>}</article>)}</div></section></main>;
-}
-
-function Login({
-  needsSetup,
-  error: initialError,
-  retry,
-  onLogin,
-}: {
-  needsSetup: boolean;
-  error: string;
-  retry: () => void;
-  onLogin: (user: User) => void;
-}) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    const form = new FormData(event.currentTarget);
-    try {
-      onLogin(
-        await api<User>("/auth/login", "POST", {
-          username: form.get("username"),
-          password: form.get("password"),
-          secondFactor: form.get("secondFactor") || "",
-        }),
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <main className="login-screen">
-      <div className="login-panel">
-        <Brand />
-        <span className="eyebrow">{t("YOUR LOCAL CONTROL ROOM")}</span>
-        <h1>{needsSetup ? t("A fresh foundation.") : t("Welcome back.")}</h1>
-        <p className="muted">
-          {needsSetup
-            ? t("Create your administrator locally to unlock MediaHub.")
-            : t("Sign in to manage your MediaHub.")}
-        </p>
-        {(error || initialError) && (
-          <Notice>{translateText(error) || initialError}</Notice>
-        )}
-        {needsSetup ? (
-          <div className="setup-instructions">
-            <p>{t("Run this in the new project’s terminal:")}</p>
-            <code>python -m mediahub.cli admin</code>
-            <p>
-              {t(
-                "Your password is entered privately. No default credentials are configured.",
-              )}
-            </p>
-            <button onClick={retry}>
-              <RefreshCw size={16} />
-              {t(" Check again")}
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={submit}>
-            <label>
-              {t("Username")}
-              <input
-                autoComplete="username"
-                name="username"
-                required
-                maxLength={80}
-              />
-            </label>
-            <label>
-              {t("Password")}
-              <input
-                autoComplete="current-password"
-                type="password"
-                name="password"
-                required
-                maxLength={256}
-              />
-            </label>
-            <label>
-              {t("Authenticator or recovery code")}
-              <input
-                autoComplete="one-time-code"
-                name="secondFactor"
-                maxLength={32}
-                placeholder={t("If two-factor authentication is enabled")}
-              />
-            </label>
-            <button className="primary" disabled={busy}>
-              {busy ? t("Signing in…") : t("Sign in")}
-              <ArrowUpRight size={17} />
-            </button>
-          </form>
-        )}
-        <div className="login-foot">
-          <ShieldCheck size={16} />
-          {t(" Your private media workspace")}{" "}
-          <span>
-            {t("v")}
-            <PlatformVersion />
-          </span>
-        </div>
-      </div>
-    </main>
-  );
 }
 
 function InstallationAlias({ apps, failed }: { apps?: AppInfo[]; failed: boolean }) {
@@ -477,7 +254,7 @@ function InstallationAlias({ apps, failed }: { apps?: AppInfo[]; failed: boolean
   return <Navigate replace to={path ? path + location.search + location.hash : "/"} state={location.state} />;
 }
 
-function Shell({
+export function Shell({
   user,
   onLogout,
 }: {
@@ -531,11 +308,16 @@ function Shell({
     return () => window.removeEventListener("settings-changed", apply);
   }, []);
   useEffect(() => {
-    const source = new EventSource("/api/v1/events/stream");
+    const source = new EventSource("/api/v1/events/stream?initial_health=false");
     const stopTracking = trackLiveConnection(source, setConnection);
+    let opened = false;
     source.onopen = () => {
-      // Live events are not replayed after a restart or temporary disconnect.
-      reloadUpdateSummary();
+      // First load already requests the summary. Only reconnects can miss events.
+      if (opened) {
+        reloadUpdateSummary();
+        reloadNavigationApps();
+      }
+      opened = true;
     };
     source.addEventListener("system.status", (event) => {
       setMetrics(JSON.parse((event as MessageEvent).data));

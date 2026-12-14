@@ -6,6 +6,13 @@ export const setCsrf = (value: string) => {
   csrf = value;
 };
 
+export class ApiError extends Error {
+  constructor(public readonly status: number, public readonly code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export class ApiResponseError extends Error {
   constructor(public readonly status: number) {
     super(
@@ -84,7 +91,8 @@ export async function api<T>(
       serviceSnapshots.clear();
       window.dispatchEvent(new Event("session-expired"));
     }
-    throw new Error(
+    throw new ApiError(
+      response.status, payload.error?.code || "",
       payload.error?.message || "MediaHub is temporarily unavailable",
     );
   }

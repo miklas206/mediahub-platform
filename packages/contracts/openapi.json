@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MediaHub API",
-    "version": "0.6.103"
+    "version": "0.6.104"
   },
   "paths": {
     "/api/v1/users": {
@@ -156,13 +156,36 @@
     "/api/v1/auth/status": {
       "get": {
         "summary": "Auth Status",
+        "description": "Public bootstrap. Only an absent or expired session maps to an anonymous user.",
         "operationId": "auth_status_api_v1_auth_status_get",
+        "parameters": [
+          {
+            "name": "include_session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -1239,12 +1262,34 @@
       "get": {
         "summary": "Stream",
         "operationId": "stream_api_v1_events_stream_get",
+        "parameters": [
+          {
+            "name": "initial_health",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Initial Health"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -5856,12 +5901,34 @@
       "get": {
         "summary": "Catalog",
         "operationId": "catalog_api_v1_catalog_get",
+        "parameters": [
+          {
+            "name": "include_apps",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Apps"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -6279,8 +6346,8 @@
     },
     "/api/v1/app-packages/{app}": {
       "get": {
-        "summary": "Details",
-        "operationId": "details_api_v1_app_packages__app__get",
+        "summary": "Package Details",
+        "operationId": "package_details_api_v1_app_packages__app__get",
         "parameters": [
           {
             "name": "app",

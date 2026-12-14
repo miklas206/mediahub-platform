@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ServiceIcon } from "./service-icon";
-import { t } from "./i18n";
+import { t } from "./startup-language";
 import type { HubEntry } from "./hub-home";
 
 const installationNames: Record<string, string> = {
