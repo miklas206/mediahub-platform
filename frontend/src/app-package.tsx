@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { safeAppUrl } from "./app-uptime";
 import { api } from "./api";
 import { getLocale, t } from "./i18n";
 import { NotificationPopup } from "./notification-popup";
@@ -81,11 +82,10 @@ export function PackageSetup({
   }
   const url =
     state.data?.url && state.data.url.startsWith("https://")
-      ? state.data.url
+      ? safeAppUrl(state.data.url, "org.mediahub." + app)
       : "";
   return (
     <section className="panel stack">
-      {app !== "plex-gpu-transcoder" && <h1>{names[app]}</h1>}
       {app !== "plex-gpu-transcoder" && (
         <PackageStorage app={app} value={location} onChange={setLocation} />
       )}

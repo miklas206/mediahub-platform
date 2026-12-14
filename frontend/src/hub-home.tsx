@@ -12,7 +12,7 @@ import {
   isFjordHubInstalled,
   type FjordHubInstallation,
 } from "./fjordhub-status";
-import { ServiceIcon } from "./service-icon";
+import { externalLabel, HubAppCard } from "./hub-frame";
 import { appStatusLabel } from "./seedbox-status";
 import { t } from "./i18n";
 import "./hub-home.css";
@@ -587,33 +587,7 @@ export function HubHome({
         ) : (
           <div className="hub-app-grid reference-app-grid">
             {visible.map((entry) => (
-              <article
-                className={`hub-app-card ${entry.configured ? "configured" : "setup"}`}
-                key={entry.id}
-                data-app-id={entry.id}
-              >
-                <div className="hub-card-main">
-                  <span className="hub-app-icon">
-                    {entry.id === "healthcheck" ? (
-                      <ServiceIcon packageId="healthcheck" size={29} />
-                    ) : (
-                      <ServiceIcon packageId={entry.id} size={32} />
-                    )}
-                  </span>
-                  <div className="hub-card-copy">
-                    <h3>{t(entry.name)}</h3>
-                    <span
-                      className={`hub-app-status ${entry.status}`}
-                      title={
-                        entry.statusDetail ? t(entry.statusDetail) : undefined
-                      }
-                    >
-                      <span />
-                      {t(entry.statusLabel)}
-                    </span>
-                  </div>
-                </div>
-                <p className="hub-card-description">{t(entry.description)}</p>
+              <HubAppCard entry={entry} key={entry.id}>
                 {entry.configured && entry.id !== "healthcheck" && (
                   <div className="hub-card-runtime">
                     <AppAddressLinks
@@ -640,9 +614,9 @@ export function HubHome({
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`${t(entry.action)} · ${t(entry.name)}`}
+                      aria-label={externalLabel(entry.id, entry.name) || `${t(entry.action)} · ${t(entry.name)}`}
                     >
-                      {t(entry.action)}
+                      {externalLabel(entry.id, entry.name) ? <>{t("Open {app}", {app: entry.name})} <span aria-hidden="true">↗</span></> : t(entry.action)}
                     </a>
                   ) : (
                     <Link
@@ -691,7 +665,7 @@ export function HubHome({
                     showIcon
                   />
                 )}
-              </article>
+              </HubAppCard>
             ))}
           </div>
         )}

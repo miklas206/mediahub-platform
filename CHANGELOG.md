@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.100
+
+- Show app names during setup and identify links that open Plex, Jellyfin and FjordHub in a new tab. Pass the selected language to the independent dashboard and package interfaces.
+- Align bundled MediaVPN navigation and account controls with MediaHub. Add isolated Storybook previews for the production header, footer and cards.
+
 ## 0.6.99
 
 - Align the bundled MediaSeed workspace and browser-extension guide with the Hub header and footer. Both views show the running app version and link back to the configured Hub.

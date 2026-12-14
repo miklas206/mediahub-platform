@@ -1,3 +1,4 @@
+import { Brand, HubTopbar, HubFooter, installationName } from "./hub-frame";
 import { NavIcon } from "./nav-icon";
 import {
   lazy,
@@ -466,17 +467,6 @@ function Login({
   );
 }
 
-function Brand() {
-  return (
-    <div className="brand">
-      <ServiceIcon packageId="mediahub" size={34} />
-      <span>
-        Media<span>Hub</span>
-      </span>
-    </div>
-  );
-}
-
 function Shell({
   user,
   onLogout,
@@ -593,7 +583,8 @@ function Shell({
     location.pathname.startsWith("/apps/") && !windowsSharePage;
   const storePage = location.pathname.startsWith("/store/");
   const activeApp = navigationApps?.find((app) => app.detailPath === location.pathname);
-  const title =
+  const setupName = installationName(location.pathname);
+  const title = setupName ||
     navigation.find(([path]) => path === location.pathname)?.[1] ||
     (location.pathname.startsWith("/integrations/")
       ? "FjordHub overview"
@@ -830,26 +821,8 @@ function Shell({
         </div>
       </aside>
       <div className="workspace">
-        <header className="topbar">
-          <Link className="shell-brand" to="/" aria-label="MediaHub"><Brand /></Link>
-          <ShellNavigation placement="integrated" visible={visibleNavigation}/>
-          <ShellNavigation placement="launcher" visible={visibleNavigation}/>
-          <div className="breadcrumb">
-            <button
-              className="mobile-menu icon-button"
-              aria-label={open ? t("Close navigation") : t("Open navigation")}
-              onClick={() => setOpen(!open)}
-            >
-              {open ? <X /> : <Menu />}
-            </button>
-            <span>{displayName}</span>
-            <ChevronRight size={15} />
-            <strong>{t(title)}</strong>
-            <Link className="mobile-brand" to="/" aria-label="MediaHub">
-              <Brand />
-            </Link>
-          </div>
-          <div className="topbar-right">
+        <HubTopbar username={user.username} displayName={displayName}
+          tools={<>
             <WorkspaceSearch
               destinations={[
                 ...navigation
@@ -868,7 +841,8 @@ function Shell({
               ]}
             />
             <Badge value={live ? "live" : "reconnecting"} />
-            <div className="topbar-actions">
+          </>}
+          actions={<>
               <button className="icon-button shell-signout" aria-label={t("Sign out")} title={t("Sign out")} onClick={() => { onLogout().catch(e => setError(e.message)); }}><LogOut size={18}/></button>
               <Link
                 className="topbar-action"
@@ -878,22 +852,25 @@ function Shell({
               >
                 <Bell size={18} />
               </Link>
-              <Link
-                className="topbar-account"
-                to="/settings"
-                aria-label={t("Account settings")}
-              >
-                <span className="avatar topbar-avatar">
-                  {user.username.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="account-copy">
-                  <strong>{user.username}</strong>
-                  <small>{displayName}</small>
-                </span>
-              </Link>
-            </div>
+          </>}>
+          <ShellNavigation placement="integrated" visible={visibleNavigation}/>
+          <ShellNavigation placement="launcher" visible={visibleNavigation}/>
+          <div className="breadcrumb">
+            <button
+              className="mobile-menu icon-button"
+              aria-label={open ? t("Close navigation") : t("Open navigation")}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? <X /> : <Menu />}
+            </button>
+            <span>{displayName}</span>
+            <ChevronRight size={15} />
+            <strong>{t(title)}</strong>
+            <Link className="mobile-brand" to="/" aria-label="MediaHub">
+              <Brand />
+            </Link>
           </div>
-        </header>
+        </HubTopbar>
         <ShellNavigation placement="dock" visible={visibleNavigation}/>
         <main className="main-content">
           {(runtimePage || windowsSharePage || storePage || location.pathname.startsWith("/integrations/")) && <Link className="hub-back-link" to="/">← {t("Back to MediaHub")}</Link>}
@@ -909,7 +886,7 @@ function Shell({
                 <p>
                   {location.pathname === "/settings" && new URLSearchParams(location.search).get("section") === "Appearance" ? t("Make MediaHub feel like home.") : title === "Overview"
                     ? t("Your media stack, all in one place.")
-                    : translateText(pageDescription(title))}
+                    : setupName ? t("Installation and settings") : translateText(pageDescription(title))}
                 </p>
               </div>
               {metrics && advancedMode && title !== "Overview" && (
@@ -1056,13 +1033,7 @@ function Shell({
               </Suspense>
             </IntegrationProvider>
           </PageLayout>
-          <footer className="footer">
-            <span>
-              {t("MediaHub Core ")}
-              <span className="muted">/</span> {metrics?.version || "…"}
-            </span>
-            <span>{t("Self-hosted · Your media, your control")}</span>
-          </footer>
+          <HubFooter version={metrics?.version} />
         </main>
       </div>
       <nav className="mobile-dock" aria-label={t("Quick navigation")}>

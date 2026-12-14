@@ -208,7 +208,7 @@ export function SeedboxInstallPage() {
       )}
       <div>
         <p className="eyebrow">{t("ISOLATED SEEDBOX · GUIDED INSTALLATION")}</p>
-        <h1>{t("A safe start, every step verified")}</h1>
+        <h1>MediaSeed · {t("A safe start, every step verified")}</h1>
         <p>
           {t(
             "Configuration stays on your Agent. Reload or return later without losing progress.",

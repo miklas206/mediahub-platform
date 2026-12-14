@@ -1,4 +1,7 @@
 {
+  "Open {app} in a new tab": "Åbn {app} i en ny fane",
+  "Open {app}": "Åbn {app}",
+  "Installation and settings": "Installation og indstillinger",
   "No update permission": "Ingen opdateringsrettighed",
   "Port {port}": "Port {port}",
   "FjordHub updates": "FjordHub-opdateringer",

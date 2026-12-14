@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
 
 export function safeAppUrl(value?: string | null, packageId?: string) {
   try {
@@ -15,6 +15,8 @@ export function safeAppUrl(value?: string | null, packageId?: string) {
       ["/", "/web", "/web/"].includes(url.pathname)
     )
       url.pathname = "/web/index.html";
+    if (packageId && ["org.mediahub.mediaupload", "org.mediahub.video-downloader", "org.mediahub.plex-gpu-transcoder"].includes(packageId))
+      url.searchParams.set("lang", getLocale().slice(0, 2));
     return url.href;
   } catch {
     return null;

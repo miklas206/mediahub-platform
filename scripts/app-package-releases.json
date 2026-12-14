@@ -1,20 +1,20 @@
 {
   "mediaupload": {
     "app": "mediaupload",
-    "sha256": "006df7490bda4b38a22007bdab913acfdd15ebbab76479833fc74d25e09d0cc1",
-    "sourceCommit": "0281bfc40bf3ff8bb956ab17c066a423322ee3ec",
-    "version": "0.1.40"
+    "sha256": "54885abb98acb571ae6820f186d97a823104718172202579b96240f98047bdbf",
+    "sourceCommit": "b9bc86a7bbd7d4d4c2418734271c07085539ce79",
+    "version": "0.1.42"
   },
   "plex-gpu-transcoder": {
     "app": "plex-gpu-transcoder",
-    "sha256": "a1621b92bf424c8e308e5b72e2b52f9010d1afbd5156b4fcc3559cbd4be19a4d",
-    "sourceCommit": "0cd5bb05c625cb2edc450d145cdf94d32d1f3040",
-    "version": "0.4.4"
+    "sha256": "8f65a4bde066e76f8fdf41686fc637d98e7f5d1ba0b093fab6dac45fbc87e1ec",
+    "sourceCommit": "a89a3861b2598a2e4e1ca002591516095c8eecf9",
+    "version": "0.4.5"
   },
   "video-downloader": {
     "app": "video-downloader",
-    "sha256": "0e9bae3bd427fe55138ff11e49bc09033f6721357fc84391329e1b55a3ba86a4",
-    "sourceCommit": "8666ffe39864f6d5d98815bcd9cd7a74334b54a0",
-    "version": "1.4.5"
+    "sha256": "0092f1dc82d557200b9593484375cab723a499eeb936d0cbc66051f58c5c6d62",
+    "sourceCommit": "ea757234bffb357d3922e81942b1b90ec2e20386",
+    "version": "1.4.6"
   }
 }

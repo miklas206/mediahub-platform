@@ -727,7 +727,7 @@ export function IntegrationsPage({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {t("Open FjordHub")} <ArrowUpRight size={14} />
+                    {t("Open {app} in a new tab", { app: "FjordHub" })} <ArrowUpRight size={14} />
                   </a>
                 )}
               </div>

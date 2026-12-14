@@ -26,8 +26,8 @@
   "mediavpn/mediavpn/seedbox.py": "9c09c98cda967daa55e412d503320e94216a97d5f7666a10523470d1c9a33878",
   "mediavpn/mediavpn/shared_gateway.py": "c21127bb6689089cdd3b1870aa8d8a907f80db344aa69e25cda64ded89b55c4d",
   "mediavpn/mediavpn/static/app-shell.css": "0e1a77f8e155a77eedec14ce4d3c4f79b072f8a45b1cc14302bc537269cebdc8",
-  "mediavpn/mediavpn/static/app-shell.js": "c4e2319db1f6cc54ab196e21ae21ed30203ed6bc1e21ae2e61ac91f40c7e5bb8",
-  "mediavpn/mediavpn/static/app.js": "e0d078b8b6f0f9ef231b7f852468fa8fcddd6b4dad33e1c77f7faee11ac1a5f3",
+  "mediavpn/mediavpn/static/app-shell.js": "2ea09a49d262879b0ccfb3d69e760de0669fd57941e94deb5404ac04c4147057",
+  "mediavpn/mediavpn/static/app.js": "b6776acf9fe52871736fc5180a1bc2bc0f33fa25eeaf925a20d478cd9001609b",
   "mediavpn/mediavpn/static/flags/ad.svg": "1914f0d751b810056fdde2fa27d5c255082b4eeaa5942f8ac27e48dca3a377ed",
   "mediavpn/mediavpn/static/flags/ae.svg": "3bc52a4aac7c6c68cd7c0a04013fa14f715abfe6958e7a6e3194f0793c9eb816",
   "mediavpn/mediavpn/static/flags/af.svg": "313a7dd89f3d4bdceae673908ede1bca4a2f1aa0ea3562d8e96fe430d3b4c690",
@@ -291,7 +291,7 @@
   "mediavpn/mediavpn/static/gateway.js": "b42e7764439a248efa6129516b2a263332ae0d0633c2e86968d894b96e242150",
   "mediavpn/mediavpn/static/i18n.js": "570c900dd1eb51c431c3194c7faccc59d7b13f258958027b3fdaf4a667d649d8",
   "mediavpn/mediavpn/static/icon.svg": "ce09b90fc95474386fdde6ce4dabad42bff1810ff6f62b7f3aca3f6b457f9cd8",
-  "mediavpn/mediavpn/static/index.html": "724ae3ca08acdd0533bf739b25dc42434fd746536e047b75ea30f8fb7907f088",
+  "mediavpn/mediavpn/static/index.html": "35ed0630434a914628b51c4b99eaef95c71ac70be2f8b7517ae2bd86bd401d3a",
   "mediavpn/mediavpn/static/profile-wizard.js": "eb56c81b4cfc09cf6ee9e3aa9e97feb37bd7ef5034c4d1a2c6e77846fa047e92",
   "mediavpn/mediavpn/static/style.css": "66ba632daccf4f6b7ed02fbbba47f736a76f38463136c8263d02b2078117d8be",
   "mediavpn/mediavpn/static/themes/appearance-tokens.js": "5f356d45b98fab09af18097023c0782c66e96d8b4865088175eec0c4d0728cf3",
@@ -634,5 +634,7 @@
   "mediaseed/mediaseed/static/themes/duck.svg": "a4938ad17ce1a0e31f9cf5e6f303f0f71ac8af6aef0c335f790ba214b16029b7",
   "mediaseed/mediaseed/static/themes/duck-pond.js": "6311b765067f6bf0d2b83e0505058fed7f94b9e51563de8ed22e97c64b39d52d",
   "mediaseed/mediaseed/static/traffic-packets.js": "648229265acc32eb3ce83e817ea2f5604ba387e57705353866d93f7ec47c6e09",
-  "mediavpn/mediavpn/relay_image/plex_forward.py": "b99f913d575c2096ce59f19b5a297af268ebf2ca3a84455137342268b31aaf69"
+  "mediavpn/mediavpn/relay_image/plex_forward.py": "b99f913d575c2096ce59f19b5a297af268ebf2ca3a84455137342268b31aaf69",
+  "mediavpn/mediavpn/static/hub-frame.css": "206a84c214f9e9e6de06db34d31c97a0ad6f1e6da58dad4852bf5e5c60cfb62e",
+  "mediavpn/mediavpn/static/hub-frame.js": "56dac7cf6ca53298b368e723ee3bae8ae0c398f23650e2612105324c6a821a46"
 }

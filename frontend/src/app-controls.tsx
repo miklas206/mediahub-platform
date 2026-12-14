@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import { useConfirm } from "./confirmation-dialog";
 import { NotificationPopup } from "./notification-popup";
+import { externalLabel } from "./hub-frame";
 import { safeAppUrl } from "./app-uptime";
 import { t } from "./i18n";
 
@@ -225,7 +226,7 @@ export function AppControlPanel({
               target="_blank"
               rel="noopener noreferrer"
             >
-              {t("Open app")}
+              {externalLabel(packageId, name) || t("Open app")}
             </a>
           )}
           <button
