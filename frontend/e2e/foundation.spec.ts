@@ -21,6 +21,16 @@ test("login, dashboard, SSE, mock lifecycle, settings and logout", async ({
   await expect(
     page.getByRole("heading", { name: "Apps & Services" }),
   ).toBeVisible();
+  const query = page.locator(".hub-search input");
+  await query.fill("Video Downloader");
+  const result = page.locator('[data-app-id="org.mediahub.video-downloader"] .hub-card-action');
+  await result.focus();
+  await result.press("Enter");
+  await expect(query).toHaveCount(0);
+  await page.goBack();
+  await expect(query).toHaveValue("Video Downloader");
+  await expect(result).toBeFocused();
+  await query.clear();
   await page.goto("/overview");
   await expect(
     page.getByRole("region", { name: "System status" }),

@@ -17,7 +17,8 @@ import { PlatformVersion } from "./platform-version";
 import type { User } from "./contracts";
 
 import { serviceSnapshots } from "./service-snapshots";
-import { useLocation } from "react-router-dom";
+import { AccountView } from "./home-navigation";
+import { useLocation, useNavigate } from "react-router-dom";
 const loadWorkspace = () => import("./ui");
 type StartSession = {
   user: User | null;
@@ -41,6 +42,9 @@ export function Application() {
   useLanguage();
   useAppearanceTheme();
   const [user, setUser] = useState<User | null>(null);
+  const [view] = useState(() => new AccountView());
+  const [expiredSession, setExpiredSession] = useState(false);
+  const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -138,6 +142,7 @@ export function Application() {
       setAccountAppearance(me?.appearance || null);
       setSetupRequired(session.setupRequired);
       setNeedsSetup(session.needsSetup);
+      if (me) view.enter(me);
       setUser(me);
       setConnectionError("");
     } catch {
@@ -148,7 +153,7 @@ export function Application() {
     } finally {
       if (!current.signal.aborted) setReady(true);
     }
-  }, []);
+  }, [view]);
   useEffect(() => {
     void refresh();
     return () => attempt.current?.abort();
@@ -166,9 +171,9 @@ export function Application() {
   }, [user]);
   useEffect(() => {
     const expired = () => {
+      setExpiredSession(true);
       setUser(null);
       setCsrf("");
-      setLanguage("en");
       setAccountAppearance(null);
     };
     window.addEventListener("session-expired", expired);
@@ -202,6 +207,7 @@ export function Application() {
             setCsrf(value.csrf);
             setLanguage(value.language || "en");
             setAccountAppearance(value.appearance);
+            view.enter(value);
             setUser(value);
             setNeedsSetup(false);
           }}
@@ -214,7 +220,10 @@ export function Application() {
       <Login
         needsSetup={needsSetup}
         retry={refresh}
+        expired={expiredSession}
         onLogin={(value) => {
+          if (view.enter(value)) navigate("/", { replace: true });
+          setExpiredSession(false);
           setCsrf(value.csrf);
           setLanguage(value.language || "en");
           setAccountAppearance(value.appearance);
@@ -231,6 +240,8 @@ export function Application() {
           user={user}
           onLogout={async () => {
             await api("/auth/logout", "POST");
+            view.clear();
+            navigate("/", { replace: true });
             setUser(null);
             setCsrf("");
             setAccountAppearance(null);
@@ -241,10 +252,13 @@ export function Application() {
   return (
     <Suspense fallback={<Loading />}>
       <Shell
+        homeView={view.home}
         key={user.id}
         user={user}
         onLogout={async () => {
           await api("/auth/logout", "POST");
+          view.clear();
+          navigate("/", { replace: true });
           setUser(null);
           setCsrf("");
           setLanguage("en");
@@ -256,11 +270,13 @@ export function Application() {
 }
 
 function Login({
+  expired,
   needsSetup,
   retry,
   onLogin,
 }: {
   needsSetup: boolean;
+  expired: boolean;
   retry: () => void;
   onLogin: (user: User) => void;
 }) {
@@ -292,7 +308,9 @@ function Login({
         <span className="eyebrow">{t("YOUR LOCAL CONTROL ROOM")}</span>
         <h1>{needsSetup ? t("A fresh foundation.") : t("Welcome back.")}</h1>
         <p className="muted">
-          {needsSetup
+          {expired
+            ? t("Your session expired. Sign in with the same account to continue.")
+            : needsSetup
             ? t("Create your administrator locally to unlock MediaHub.")
             : t("Sign in to manage your MediaHub.")}
         </p>

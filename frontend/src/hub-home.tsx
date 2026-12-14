@@ -2,7 +2,8 @@ import { clientHelp, packageReadiness } from "./app-readiness";
 import type { PackageStatus } from "./app-package";
 import { usePageSnapshot } from "./use-service-snapshot";
 import { StopAppButton } from "./app-controls";
-import { useCallback, useEffect, useState } from "react";
+import { useHomeNavigation, type HomeView } from "./home-navigation";
+import { useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Search, Settings2 } from "lucide-react";
 import { AppUninstall } from "./app-uninstall";
@@ -402,11 +403,13 @@ export function buildHubEntries({
 }
 
 export function HubHome({
+  homeView,
   apps,
   appsError,
   integrations,
   integrationsError,
 }: {
+  homeView?: HomeView;
   apps: AppInfo[] | undefined;
   appsError: string;
   integrations: Integration[];
@@ -435,8 +438,8 @@ export function HubHome({
   const reloadMediaVPN = mediavpn.reload;
   const reloadUpload = mediaUpload.reload;
   const reloadDownloader = videoDownloader.reload;
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const { root, query, setQuery, filter, setFilter } =
+    useHomeNavigation(homeView, !!catalog.data);
   useEffect(() => {
     const refresh = () => {
       reloadMetadata();
@@ -522,10 +525,14 @@ export function HubHome({
   const error =
     catalog.error || appsError || integrationsError || deployment.error;
   return (
-    <div className="hub-home">
+    <div className="hub-home" ref={root}>
       <header className="reference-page-title">
         <h1>{t("Apps & Services")}</h1>
-        <p>{t("Install, configure and manage your media stack.")}</p>
+        <p>
+          {catalog.updatedAt && (catalog.refreshing || catalog.stale)
+            ? <span role="status">{t("Updated at {time}", { time: new Date(catalog.updatedAt).toLocaleTimeString() })} · {t(catalog.refreshing ? "Refreshing…" : "Temporarily unavailable")}</span>
+            : t("Install, configure and manage your media stack.")}
+        </p>
         <Link to="/settings?section=Updates">{t("Updates")}</Link>
       </header>
       <section className="hub-app-section" aria-label={t("Apps & Services")}>

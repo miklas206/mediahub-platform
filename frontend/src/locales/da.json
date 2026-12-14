@@ -1,4 +1,7 @@
 {
+  "Temporarily unavailable": "Midlertidigt utilgængelig",
+  "Refreshing…": "Opdaterer…",
+  "Your session expired. Sign in with the same account to continue.": "Din session er udløbet. Log ind med samme konto for at fortsætte.",
   "MediaHub could not load this page. Reload to use the current version.": "MediaHub kunne ikke indlæse siden. Genindlæs for at bruge den aktuelle version.",
   "MediaHub could not check your session. Check the connection and try again.": "MediaHub kunne ikke kontrollere din session. Kontrollér forbindelsen, og prøv igen.",
   "Enable /dev/net/tun for the MediaHub host or LXC, then retry MediaVPN.": "Giv MediaHub-værten eller LXC adgang til /dev/net/tun, og prøv MediaVPN igen.",

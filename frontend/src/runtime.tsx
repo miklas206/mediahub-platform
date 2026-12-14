@@ -1004,7 +1004,7 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
   const { appId } = useParams();
   const [searchParams] = useSearchParams();
   const section = seedboxSection(searchParams.get("section"));
-  const { data, error, reload, stale, refreshing } = useRuntimeSnapshot(
+  const { data, error, reload, stale, refreshing, updatedAt } = useRuntimeSnapshot(
     appId || "",
   );
   const View = data && views[data.view];
@@ -1362,13 +1362,10 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
         )}
       </div>
       <ErrorBox error={error} />
-      {data && stale && data.view !== "plex-gpu" && (
+      {data && (stale || refreshing) && data.view !== "plex-gpu" && (
         <p role="status">
-          {t(
-            refreshing
-              ? "Stale observation - refreshing"
-              : "Stale observation - temporarily unavailable",
-          )}
+          {updatedAt && <>{t("Updated at {time}", { time: new Date(updatedAt).toLocaleTimeString() })} · </>}
+          {t(refreshing ? "Refreshing…" : "Stale observation - temporarily unavailable")}
         </p>
       )}
       {data?.view === "seedbox" && (

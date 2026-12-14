@@ -43,7 +43,7 @@ function Poster({ item, appId }: { item: Media; appId: string }) {
 }
 
 export function PlexPosters({ appId }: { appId: string }) {
-  const { data, error, stale, refreshing } = useServiceSnapshot<RecentMedia>(
+  const { data, error, stale, refreshing, updatedAt } = useServiceSnapshot<RecentMedia>(
     "recent",
     appId,
     60000,
@@ -64,13 +64,10 @@ export function PlexPosters({ appId }: { appId: string }) {
   }, [items.length]);
   return (
     <div className="plex-recent-media">
-      {data && stale && (
+      {data && (stale || refreshing) && (
         <small className="plex-posters-observation" role="status">
-          {t(
-            refreshing
-              ? "Stale observation - refreshing"
-              : "Stale observation - temporarily unavailable",
-          )}
+          {updatedAt && <>{t("Updated at {time}", { time: new Date(updatedAt).toLocaleTimeString() })} · </>}
+          {t(refreshing ? "Refreshing…" : "Stale observation - temporarily unavailable")}
         </small>
       )}
       {items.length ? (

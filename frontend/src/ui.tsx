@@ -69,6 +69,7 @@ import {
 import { api } from "./api";
 import { bytes, uptime } from "./format";
 import { SidebarClock } from "./sidebar-clock";
+import type { HomeView } from "./home-navigation";
 import { HubHome } from "./hub-home";
 const UsersPage = lazy(() => import("./users").then(module => ({default: module.UsersPage})));
 const AppSettingsPage = lazy(() => import("./app-settings").then(module => ({default: module.AppSettingsPage})));
@@ -257,7 +258,9 @@ function InstallationAlias({ apps, failed }: { apps?: AppInfo[]; failed: boolean
 export function Shell({
   user,
   onLogout,
+  homeView,
 }: {
+  homeView?: HomeView;
   user: User;
   onLogout: () => Promise<void>;
 }) {
@@ -291,6 +294,7 @@ export function Shell({
   useEffect(() => () => serviceSnapshots.clear(), []);
   useEffect(() => {
     setOpen(false);
+    if (location.pathname !== "/") window.scrollTo({top: 0, behavior: "instant"});
   }, [location]);
   useEffect(() => {
     const apply = () => {
@@ -752,7 +756,7 @@ export function Shell({
                   <Route path="/app-settings/:packageId" element={<AppSettingsPage />} />
                   <Route
                     path="/"
-                    element={<HubHome apps={navigationApps} appsError={navigationAppsError} integrations={navigationIntegrations} integrationsError={navigationIntegrationState.error} />}
+                    element={<HubHome homeView={homeView} apps={navigationApps} appsError={navigationAppsError} integrations={navigationIntegrations} integrationsError={navigationIntegrationState.error} />}
                   />
                   <Route path="/maintenance" element={<Navigate to="/settings?section=Healthcheck" replace />} />
                   <Route

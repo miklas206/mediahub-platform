@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.105
+
+- Restore the filtered app grid, scroll position and keyboard focus after navigation and same-account sign-in.
+- Keep dated observations visible during refresh and discard the previous view on sign-out or an account change.
+- Include the MediaVPN search fix for detail pages that return a magnet and the protected MediaSeed queue return flow.
+
 ## 0.6.104
 
 - Serve precompressed versioned assets and load admin routes after sign-in.

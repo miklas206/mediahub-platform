@@ -502,3 +502,13 @@
   padding-inline-start: 10px;
   border-inline-start: 2px solid var(--accent);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hub-home, .main-content > .page {
+    animation: hub-content-enter 140ms ease-out;
+  }
+  @keyframes hub-content-enter {
+    from { opacity: .8; }
+    to { opacity: 1; }
+  }
+}
