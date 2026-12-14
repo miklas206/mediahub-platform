@@ -194,7 +194,7 @@ async def runtime_summary(svc, app):
             and torrent
             and getattr(getattr(adapter, "definition", None), "view_id", None) == "seedbox"
             else state == "running"
-            if state
+            if state in ("running", "stopped", "exited", "created")
             else None
         )
         started = report.get("startedAt") or plex.get("startedAt")

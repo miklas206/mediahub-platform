@@ -1,3 +1,4 @@
+import { clientHelp, packageReadiness } from "./app-readiness";
 import type { PackageStatus } from "./app-package";
 import { usePageSnapshot } from "./use-service-snapshot";
 import { StopAppButton } from "./app-controls";
@@ -108,6 +109,8 @@ export type MediaSeedStatus = {
   available: boolean;
   url: string | null;
   preview?: boolean;
+  clientAvailable?: boolean | null;
+  downloadsEnabled?: boolean;
   openUrl?: string | null;
 };
 
@@ -168,6 +171,9 @@ export function buildHubEntries({
           !address.username &&
           !address.password
         ) {
+          const webOnline = mediaseed.available && !mediaseedError;
+          const client = mediaseed.clientAvailable;
+          const blocked = mediaseed.downloadsEnabled === false;
           return {
             id: entry.id,
             name: "MediaSeed",
@@ -176,13 +182,17 @@ export function buildHubEntries({
             path: mediaseed.openUrl || address.href,
             configured: true,
             external: true,
-            status:
-              mediaseed.available && !mediaseedError ? "healthy" : "unknown",
-            statusLabel: mediaseedError
-              ? "Status unavailable"
-              : mediaseed.available
-                ? "App available"
-                : "Check connection",
+            status: !webOnline || client == null ? "unknown" : client && !blocked ? "healthy" : "degraded",
+            statusLabel: mediaseedError ? "Status unavailable"
+              : !webOnline ? "Check connection"
+              : client === false ? "qBittorrent unavailable"
+              : client == null ? "App available"
+              : blocked ? "Downloads blocked" : "Ready",
+            statusDetail: !webOnline ? undefined
+              : client === false ? clientHelp
+              : client == null ? "qBittorrent status could not be verified."
+              : blocked ? "qBittorrent is responding. Check the VPN in MediaSeed before downloading."
+              : "MediaSeed and qBittorrent are responding.",
             action: "Open app",
             settingsPath: "/app-settings/org.mediahub.mediaseed",
             removableApp: apps?.find(
@@ -357,6 +367,10 @@ export function buildHubEntries({
         entry.id === "org.mediahub.fjordhub"
           ? integrations.find((row) => row.enabled)
           : undefined;
+      const age = app?.observedAt == null ? 0 : Date.now() / 1000 - app.observedAt;
+      const fresh = !appsError && age >= -5 && age <= 30;
+      const webRunning = separate?.available && !(entry.id === "org.mediahub.seedbox" ? mediaseedError : mediavpnError);
+      const stopped = fresh && app?.running === false;
       return {
         ...entry,
         settingsPath:
@@ -364,22 +378,23 @@ export function buildHubEntries({
           (entry.configured
             ? `/app-settings/${app?.packageId || entry.id}`
             : undefined),
-        localUrl: app?.localUrl || separate?.url || integration?.baseUrl,
-        externalUrl: app?.externalUrl,
+        localUrl: stopped ? undefined : app?.localUrl || separate?.url || integration?.baseUrl,
+        externalUrl: stopped ? undefined : app?.externalUrl,
         extensionPath: app?.packageId === "org.mediahub.plex" && gpu ? `/apps/${encodeURIComponent(gpu.id)}` : undefined,
         runtimeAppId: app?.id,
         canStop: app?.controls?.actions.includes("stop"),
         canStart: app?.controls?.actions.includes("start"),
-        ...(!appsError &&
-        app?.running === false &&
-        (app.observedAt == null || Date.now() / 1000 - app.observedAt <= 30)
+        ...(stopped
           ? {
               status: "stopped",
-              statusLabel: "Not running",
+              statusLabel: entry.id === "org.mediahub.jellyfin" ? "Stopped" : "Not running",
               statusDetail: "Start the app to use it.",
+              ...(app?.detailPath ? {path: app.detailPath, external: false, action: "Manage app"} : {}),
             }
-          : {}),
-        running: app?.running,
+          : !fresh && app && !separate?.configured
+            ? { status: "unknown", statusLabel: "Status unavailable", statusDetail: undefined }
+            : {}),
+        running: fresh ? app?.running ?? (webRunning ? true : undefined) : null,
         startedAt: app?.startedAt,
         observedAt: app?.observedAt,
       };
@@ -391,13 +406,11 @@ export function HubHome({
   appsError,
   integrations,
   integrationsError,
-  live,
 }: {
   apps: AppInfo[] | undefined;
   appsError: string;
   integrations: Integration[];
   integrationsError: string;
-  live: boolean;
 }) {
   const appearance = useAppearance();
   const onAppRemoved = useCallback(() => {
@@ -412,11 +425,13 @@ export function HubHome({
   );
   const mediaseed = usePageSnapshot<MediaSeedStatus>("/mediaseed/status");
   const mediavpn = usePageSnapshot<MediaSeedStatus>("/mediavpn/status");
-  const mediaUpload = usePageSnapshot<PackageStatus>("/app-packages/mediaupload");
-  const videoDownloader = usePageSnapshot<PackageStatus>("/app-packages/video-downloader");
+  const mediaUpload = usePageSnapshot<PackageStatus>("/app-packages/mediaupload", 15000);
+  const videoDownloader = usePageSnapshot<PackageStatus>("/app-packages/video-downloader", 15000);
   const reloadDeployment = deployment.reload;
   const reloadMediaSeed = mediaseed.reload;
   const reloadMediaVPN = mediavpn.reload;
+  const reloadUpload = mediaUpload.reload;
+  const reloadDownloader = videoDownloader.reload;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   useEffect(() => {
@@ -425,6 +440,8 @@ export function HubHome({
       reloadDeployment();
       reloadMediaSeed();
       reloadMediaVPN();
+      reloadUpload();
+      reloadDownloader();
     };
     window.addEventListener("apps-changed", refresh);
     window.addEventListener("integrations-changed", refresh);
@@ -432,17 +449,17 @@ export function HubHome({
       window.removeEventListener("apps-changed", refresh);
       window.removeEventListener("integrations-changed", refresh);
     };
-  }, [reloadMetadata, reloadDeployment, reloadMediaSeed, reloadMediaVPN]);
+  }, [reloadMetadata, reloadDeployment, reloadMediaSeed, reloadMediaVPN, reloadUpload, reloadDownloader]);
   const entries = buildHubEntries({
     catalog: catalog.data || [],
     apps: registeredApps,
-    appsError: appsError || (!live ? t("Reconnecting") : ""),
+    appsError,
     integrations,
     integrationsError,
     deployment: deployment.data,
     deploymentError: deployment.error,
     mediaseed: mediaseed.data,
-    mediaseedError: mediaseed.error,
+    mediaseedError: mediaseed.error || (mediaseed.stale && !mediaseed.refreshing ? "stale" : ""),
     mediavpn: mediavpn.data,
     mediavpnError: mediavpn.error,
   });
@@ -453,7 +470,8 @@ export function HubHome({
       ["video-downloader", "Video Downloader", "Download videos to a folder on your server.", "Downloads", videoDownloader],
     ] as const).map(([id, name, description, category, snapshot]) => {
       const url = safeAppUrl(snapshot.data?.url);
-      const configured = snapshot.data?.state === "succeeded" && Boolean(url);
+      const availability = packageReadiness(snapshot.data, !!snapshot.error || (snapshot.stale && !snapshot.refreshing));
+      const configured = availability.installed;
       return {
         id: "org.mediahub." + id,
         name,
@@ -461,9 +479,12 @@ export function HubHome({
         category,
         path: "/store/" + id,
         configured,
-        localUrl: configured ? url : undefined,
-        status: configured ? "builtin" : "unknown",
-        statusLabel: configured ? "Installed" : snapshot.error ? "Status unavailable" : "Server package",
+        localUrl: availability.status === "healthy" ? url : undefined,
+        running: snapshot.error || (snapshot.stale && !snapshot.refreshing) ? null : snapshot.data?.running,
+        startedAt: snapshot.data?.startedAt,
+        observedAt: snapshot.data?.observedAt,
+        status: availability.status,
+        statusLabel: availability.label,
         action: configured ? "Manage app" : "Install and update",
       };
     }),
@@ -479,12 +500,14 @@ export function HubHome({
       action: "Open healthcheck",
     },
   ];
+  const isRunning = (entry: HubEntry) => entry.configured &&
+    (entry.running === true || (entry.running == null && entry.status === "healthy"));
   const listed = cards.sort((left, right) => left.name.localeCompare(right.name, "en") || left.id.localeCompare(right.id));
   const visible = listed.filter(
     (entry) =>
       (filter === "all" ||
         (filter === "running"
-          ? entry.configured && entry.status === "healthy"
+          ? isRunning(entry)
           : filter === "setup"
             ? !entry.configured
             : entry.category === filter)) &&
@@ -536,7 +559,7 @@ export function HubHome({
                     (entry) =>
                       key === "all" ||
                       (key === "running"
-                        ? entry.configured && entry.status === "healthy"
+                        ? isRunning(entry)
                         : key === "setup"
                           ? !entry.configured
                           : entry.category === key),
@@ -588,13 +611,16 @@ export function HubHome({
           <div className="hub-app-grid reference-app-grid">
             {visible.map((entry) => (
               <HubAppCard entry={entry} key={entry.id}>
+                {entry.id === "org.mediahub.seedbox" && entry.statusDetail && mediaseed.data?.configured && (
+                  <p className="hub-client-detail">{t(entry.statusDetail)}</p>
+                )}
                 {entry.configured && entry.id !== "healthcheck" && (
                   <div className="hub-card-runtime">
-                    <AppAddressLinks
+                    {(entry.localUrl || entry.externalUrl) && <AppAddressLinks
                       localUrl={entry.localUrl}
                       externalUrl={entry.externalUrl}
                       packageId={entry.id}
-                    />
+                    />}
                     <AppUptime
                       startedAt={entry.startedAt}
                       running={entry.running}
@@ -627,7 +653,7 @@ export function HubHome({
                       {t(entry.action)}
                     </Link>
                   )}
-                  {(entry.running === false ? entry.canStart : entry.canStop) &&
+                  {(entry.running === false ? entry.canStart : entry.running === true && entry.canStop) &&
                     entry.runtimeAppId && (
                       <StopAppButton
                         appId={entry.runtimeAppId}

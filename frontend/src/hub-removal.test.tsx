@@ -65,7 +65,6 @@ function home(apps: AppInfo[]) {
         appsError=""
         integrations={[]}
         integrationsError=""
-        live
       />
     </MemoryRouter>,
   );

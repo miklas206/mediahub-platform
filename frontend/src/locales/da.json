@@ -1,4 +1,13 @@
 {
+  "Running · not ready": "Kører · ikke klar",
+  "Installation missing": "Installationen blev ikke fundet",
+  "qBittorrent unavailable": "qBittorrent svarer ikke",
+  "qBittorrent status could not be verified.": "Status for qBittorrent kunne ikke bekræftes.",
+  "MediaSeed and qBittorrent are responding.": "MediaSeed og qBittorrent svarer.",
+  "MediaSeed is online. qBittorrent is unavailable. Open MediaSeed and check the VPN connection and torrent client.": "MediaSeed svarer, men der er ingen kontakt til qBittorrent. Åbn MediaSeed, og kontrollér VPN-forbindelsen og torrentklienten.",
+  "qBittorrent is responding. Check the VPN in MediaSeed before downloading.": "qBittorrent svarer. Kontrollér VPN-forbindelsen i MediaSeed, før du downloader.",
+  "Check the app and its gateway on the host, then try again.": "Kontrollér appen og dens adgang på serveren, og prøv igen.",
+  "Not installed": "Ikke installeret",
   "Open {app} in a new tab": "Åbn {app} i en ny fane",
   "Open {app}": "Åbn {app}",
   "Installation and settings": "Installation og indstillinger",

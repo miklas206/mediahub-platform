@@ -494,3 +494,11 @@
   outline-offset: 2px;
 }
 .app-control-logs { max-height: 360px; overflow: auto; overflow-wrap: anywhere; }
+
+.hub-client-detail {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--accent);
+}

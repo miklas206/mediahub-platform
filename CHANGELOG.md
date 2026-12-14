@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.102
+
+- Resolve legacy installation links to the selected app, including Plex and Jellyfin.
+- Separate current runtime and HTTPS readiness from the last package operation for Video Downloader and MediaUpload. Show stopped Jellyfin even while the event stream reconnects.
+- Distinguish MediaSeed web access, qBittorrent connectivity and blocked downloads. Show troubleshooting guidance when the client cannot be reached.
+
 ## 0.6.101
 
 - Read the login panel version of bundled MediaVPN from the same health response as the workspace footer.

@@ -40,6 +40,9 @@ def test_runtime_summary_exposes_start_and_addresses(logged_in):
     svc.apps.adapters[app["id"]].status.return_value.update(state="stopped")
     stopped = logged_in.get(path).json()["data"]
     assert stopped["running"] is False and stopped["startedAt"] is None
+    for state in ("unknown", "installing", "removed", "failed", "restarting"):
+        svc.apps.adapters[app["id"]].status.return_value.update(state=state)
+        assert logged_in.get(path).json()["data"]["running"] is None
     svc.apps.adapters[app["id"]].status.return_value.update(available=False)
     unknown = logged_in.get(path).json()["data"]
     assert unknown["running"] is None and unknown["startedAt"] is None

@@ -13,6 +13,7 @@ from starlette.responses import JSONResponse
 from mediahub.api import administrator, result, services
 from mediahub.contracts import StrictModel
 from mediahub.errors import DomainError
+from mediahub.package_runtime import SERVICES, observe_package
 from mediahub.platform_update_runtime import RUNNING
 
 App = Literal["plex-gpu-transcoder", "video-downloader", "mediaupload"]
@@ -39,7 +40,6 @@ def status(root: Path, app: App):
     } or {"state": "ready"}
 
 
-@router.get("/{app}")
 def details(app: App, request: Request):
     updater = services(request).platform_update
     enabled = updater.available and updater._host_capability("publicAppPackages")
@@ -50,6 +50,15 @@ def details(app: App, request: Request):
             **(status(updater.root, app) if enabled else {"state": "unavailable"}),
         }
     )
+
+
+@router.get("/{app}")
+async def package_details(app: App, request: Request):
+    response = details(app, request)
+    data = response["data"]
+    if data["available"] and app in SERVICES:
+        data.update(await observe_package(services(request), app, data))
+    return response
 
 
 @router.post("/{app}", status_code=202)

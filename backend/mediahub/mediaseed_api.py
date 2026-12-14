@@ -138,6 +138,22 @@ async def available(origin, ca_file=None):
         return False
 
 
+def client_status(overview):
+    """Only an authenticated, fresh torrent read proves client connectivity."""
+    data = overview.get("data") or {}
+    checked = data.get("checkedAt")
+    if (
+        overview.get("status") != "ok"
+        or not isinstance(checked, (int, float))
+        or not -5 <= time.time() - checked <= 30
+    ):
+        return {"clientAvailable": None}
+    rows = data.get("torrents")
+    if isinstance(rows, list):
+        return {"clientAvailable": True, "downloadsEnabled": data.get("ready") is True}
+    return {"clientAvailable": False if "torrents" in data and rows is None else None}
+
+
 @router.get("/mediaseed/status")
 async def status(request: Request, user=Depends(authenticated)):
     if unavailable(services(request), "org.mediahub.mediaseed", removed_only=True):
@@ -155,8 +171,16 @@ async def status(request: Request, user=Depends(authenticated)):
         if sso_origin
         else await available(origin)
     )
+    client = {}
+    if health and sso_origin:
+        try:
+            async with asyncio.timeout(5):
+                client = client_status(await overview_for(request, user, "org.mediahub.mediaseed"))
+        except TimeoutError:
+            client = {"clientAvailable": None}
     return result(
         {
+            **client,
             "configured": True,
             "available": health,
             "url": origin,

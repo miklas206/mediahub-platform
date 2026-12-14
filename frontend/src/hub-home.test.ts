@@ -544,3 +544,37 @@ it("shows the registered GPU extension only under its installed Plex parent", ()
       .toBe(apps.includes(gpu) && apps.includes(plex) ? "/apps/gpu-real" : undefined);
   }
 });
+
+it("reports stopped Jellyfin even if its old health still says healthy", () => {
+  const jellyfin = {
+    ...seedbox,
+    id: "installed-jellyfin",
+    packageId: "org.mediahub.jellyfin",
+    name: "Jellyfin",
+    detailPath: "/apps/installed-jellyfin",
+    localUrl: "https://jellyfin.example",
+    running: false,
+    observedAt: Date.now() / 1000,
+  };
+  const entry = (app: AppInfo) => buildHubEntries({ ...input, apps: [app] })
+    .find((item) => item.id === jellyfin.packageId);
+  expect(entry(jellyfin)).toMatchObject({
+    statusLabel: "Stopped", path: jellyfin.detailPath, external: false, running: false,
+  });
+  expect(entry({ ...jellyfin, observedAt: 1 })).toMatchObject({
+    status: "unknown", running: null,
+  });
+});
+
+it("separates MediaSeed web availability, torrent reads and VPN readiness", () => {
+  const seed = (clientAvailable: boolean | null, downloadsEnabled = true) =>
+    buildHubEntries({
+      ...input,
+      mediaseed: { url: "https://seed.example", configured: true, available: true, clientAvailable, downloadsEnabled },
+    }).find((entry) => entry.id === "org.mediahub.seedbox");
+  expect(seed(false)).toMatchObject({ status: "degraded", running: true, statusLabel: "qBittorrent unavailable" });
+  expect(seed(false)?.statusDetail).toContain("VPN");
+  expect(seed(true, false)?.statusLabel).toBe("Downloads blocked");
+  expect(seed(null)?.status).toBe("unknown");
+  expect(seed(true)?.statusLabel).toBe("Ready");
+});

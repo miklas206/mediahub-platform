@@ -1,4 +1,5 @@
 import { Brand, HubTopbar, HubFooter, installationName } from "./hub-frame";
+import { setupPath } from "./app-readiness";
 import { NavIcon } from "./nav-icon";
 import {
   lazy,
@@ -44,6 +45,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useParams,
 } from "react-router-dom";
 import {
   Activity as ActivityIcon,
@@ -465,6 +467,14 @@ function Login({
       </div>
     </main>
   );
+}
+
+function InstallationAlias({ apps, failed }: { apps?: AppInfo[]; failed: boolean }) {
+  const {appId = ""} = useParams();
+  const location = useLocation();
+  const path = setupPath(appId, apps);
+  if (!path && !apps && !failed) return <Loading />;
+  return <Navigate replace to={path ? path + location.search + location.hash : "/"} state={location.state} />;
 }
 
 function Shell({
@@ -929,7 +939,7 @@ function Shell({
                   <Route path="/apps/install/:containerApp" element={<ContainerAppPage />} />
                   <Route
                     path="/apps/:appId/install"
-                    element={<SeedboxInstallPage />}
+                    element={<InstallationAlias apps={navigationApps} failed={!!navigationAppsError} />}
                   />
                   <Route path="/apps/:appId" element={<AppRuntimePage apps={navigationApps} appsError={navigationAppsError} />} />
                   <Route
@@ -960,7 +970,7 @@ function Shell({
                   <Route path="/app-settings/:packageId" element={<AppSettingsPage />} />
                   <Route
                     path="/"
-                    element={<HubHome apps={navigationApps} appsError={navigationAppsError} integrations={navigationIntegrations} integrationsError={navigationIntegrationState.error} live={live} />}
+                    element={<HubHome apps={navigationApps} appsError={navigationAppsError} integrations={navigationIntegrations} integrationsError={navigationIntegrationState.error} />}
                   />
                   <Route path="/maintenance" element={<Navigate to="/settings?section=Healthcheck" replace />} />
                   <Route

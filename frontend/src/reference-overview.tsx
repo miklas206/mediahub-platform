@@ -1,3 +1,4 @@
+import { clientHelp } from "./app-readiness";
 import { safeAppUrl } from "./app-uptime";
 import { AppResourceOverview } from "./app-resources";
 import { useEffect } from "react";
@@ -218,7 +219,7 @@ export function ReferenceOverview({
             ))}
             {!downloads?.length && (
               <p className="muted">
-                {t(downloads ? "No active downloads" : "Status unavailable")}
+                {t(downloads ? "No active downloads" : torrentData === null ? clientHelp : "Status unavailable")}
               </p>
             )}
           </div>

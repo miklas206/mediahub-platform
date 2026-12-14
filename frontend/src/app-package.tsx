@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { packageReadiness } from "./app-readiness";
 import { safeAppUrl } from "./app-uptime";
 import { api } from "./api";
 import { getLocale, t } from "./i18n";
@@ -14,8 +15,13 @@ const names = {
   "video-downloader": "Video Downloader",
 };
 export type PackageStatus = {
+  installed?: boolean;
+  running?: boolean | null;
+  ready?: boolean | null;
+  startedAt?: string | null;
+  observedAt?: number;
   firstLogin?: boolean;
-  url?: string;
+  url?: string | null;
   available: boolean;
   state: string;
   version?: string;
@@ -49,6 +55,7 @@ export function PackageSetup({
   }>({});
   const [operation, setOperation] = useState("");
   const inProgress = ["queued", "running"].includes(state.data?.state || "");
+  const readiness = packageReadiness(state.data, !!state.error || (state.stale && !state.refreshing));
   const complete = state.data?.state === "succeeded";
   async function install() {
     if (
@@ -81,13 +88,17 @@ export function PackageSetup({
     }
   }
   const url =
-    state.data?.url && state.data.url.startsWith("https://")
+    (app === "plex-gpu-transcoder" || readiness.status === "healthy") && state.data?.url && state.data.url.startsWith("https://")
       ? safeAppUrl(state.data.url, "org.mediahub." + app)
       : "";
   return (
     <section className="panel stack">
       {app !== "plex-gpu-transcoder" && (
-        <PackageStorage app={app} value={location} onChange={setLocation} />
+        <>
+          <p role="status">{readiness.installed && <>{t("Installed")} · </>}{t(readiness.label)}</p>
+          {readiness.installed && readiness.status === "degraded" && <p>{t("Check the app and its gateway on the host, then try again.")}</p>}
+          {!readiness.installed && <PackageStorage app={app} value={location} onChange={setLocation} />}
+        </>
       )}
       <div className="assisted-actions">
         {state.data?.available && (
@@ -100,7 +111,7 @@ export function PackageSetup({
             {inProgress || sending
               ? t("Installation in progress")
               : t(
-                  installed || complete
+                  installed || readiness.installed
                     ? "Update app"
                     : "Install or update {name}",
                   { name: names[app] },
@@ -123,7 +134,7 @@ export function PackageSetup({
           {t("The host is checking the package and preparing the app.")}
         </p>
       )}
-      {state.data?.firstLogin && !login.password && !login.setupUrl && (
+      {state.data?.firstLogin && (app === "plex-gpu-transcoder" || url) && !login.password && !login.setupUrl && (
         <button type="button" onClick={firstLogin}>
           {t("Show first login details")}
         </button>
@@ -134,7 +145,7 @@ export function PackageSetup({
           <code>{login.password}</code>
         </p>
       )}
-      {login.setupUrl && url && login.setupUrl.startsWith(url + "/#setup=") ? (
+      {login.setupUrl && url && login.setupUrl.startsWith(new URL(url).origin + "/#setup=") ? (
         <a href={login.setupUrl} target="_blank" rel="noreferrer">
           {t("Set up your login")}
         </a>
@@ -143,7 +154,7 @@ export function PackageSetup({
           {t("Open app")}
         </a>
       ) : null}
-      {complete && (
+      {complete && (app === "plex-gpu-transcoder" || readiness.installed) && (
         <p>
           {t("Installed version: {version}", {
             version: state.data?.version || "—",

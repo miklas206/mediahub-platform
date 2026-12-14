@@ -71,3 +71,38 @@ def test_failed_app_does_not_keep_grants_or_claim_healthy(logged_in, monkeypatch
     assert response["mediaseed"] == {"status": "unavailable"}
     with logged_in.app.state.services.sessions() as db:
         assert not db.scalars(select(Setting).where(Setting.key.like("sso:session:%"))).all()
+
+
+def test_seed_status_distinguishes_empty_queue_unavailable_client_and_unknown(
+    logged_in, monkeypatch
+):
+    configure(logged_in)
+    svc = logged_in.app.state.services
+    svc.config.operator_app_urls["org.mediahub.mediaseed"] = "https://192.168.1.3:18800"
+    snapshot = {"checkedAt": time.time(), "ready": True, "torrents": None}
+
+    def handler(request):
+        if request.url.path == "/healthz":
+            return httpx.Response(200, json={"status": "healthy", "version": "0.1.47"})
+        assert request.url.path == "/api/hub/overview" and request.headers["authorization"]
+        return httpx.Response(200, json=snapshot)
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw)
+    )
+
+    def status():
+        data = logged_in.get("/api/v1/mediaseed/status").json()["data"]
+        assert data["available"] and "torrents" not in data
+        return data
+
+    assert status()["clientAvailable"] is False
+    snapshot.update(torrents=[], ready=False)
+    assert status()["clientAvailable"] is True and status()["downloadsEnabled"] is False
+    snapshot.update(torrents=[{"name": "private"}], ready=True)
+    assert status()["downloadsEnabled"] is True
+    snapshot.update(checkedAt=1)
+    assert status()["clientAvailable"] is None
+    with svc.sessions() as db:
+        assert not db.scalars(select(Setting).where(Setting.key.like("sso:session:%"))).all()

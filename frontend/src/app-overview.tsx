@@ -6,6 +6,7 @@ import {
   Upload,
   ShieldCheck,
 } from "lucide-react";
+import { clientHelp } from "./app-readiness";
 import { api } from "./api";
 import { bytes } from "./format";
 import { CountryFlag, countryLabel } from "./country-flag";
@@ -105,6 +106,7 @@ export function overviewHealth(entry?: Entry) {
     return entry.data.profiles.some((profile) => profile.healthy)
       ? "healthy"
       : "degraded";
+  if (entry.data.torrents === null) return "degraded";
   return entry.data.ready ? "healthy" : "degraded";
 }
 function Country({ country }: { country?: string }) {
@@ -263,6 +265,7 @@ export function AppOverviewDetails({
       {!active.length && (
         <p className="muted">
           {t(rows ? "No active downloads" : "Torrent data unavailable")}
+          {rows === null && <> · {t(clientHelp)}</>}
         </p>
       )}
       {active.length > 3 && (
