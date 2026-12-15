@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.116
+
+- MediaVPN 0.2.48 kan genoprette en tabt port på MediaSeeds dedikerede Proton-profil. Klienten venter på en bekræftet port og viser, når porten er fornyet.
+
 ## 0.6.115
 
 - Plex og Jellyfin viser biblioteksstier og afspilningskontrol. Plex kan afprøve GPU og gennemgå ubrugte versioner, før administratoren vælger en handling.
