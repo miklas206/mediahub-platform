@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.110
+
+- Verify shared MediaSeed and MediaUpload destinations against installed Plex and Jellyfin libraries, with a receipt for the exact saved video and scan-only retries.
+- Keep the source read-only and provision an optional dedicated MediaUpload export folder. Store a verified Jellyfin API key in the local encrypted store.
+
 ## 0.6.109
 
 - Sort and filter MediaSeed search results before pagination. Offer automatic availability checks and bounded file previews for public sources.

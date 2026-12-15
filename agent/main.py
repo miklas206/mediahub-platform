@@ -21,6 +21,7 @@ from mediahub.apps.containers import (
     ContainerInstallRequest,
     ContainerRemoval,
 )
+from mediahub.apps.library import AgentLibraryRequest, LibraryKey
 from mediahub.apps.manifest import DeviceRequirement
 from mediahub.apps.plex import (
     PlexAccountClaim,
@@ -604,6 +605,31 @@ def create_agent(config: AgentConfig | None = None):
         from agent.plex_account import queue
 
         return await queue(plex_runtime, body)
+
+    @app.post("/v1/library", dependencies=[Depends(secure_workflow)])
+    async def publish_to_library(body: AgentLibraryRequest):
+        from agent.library import JellyfinIndex, PlexIndex, execute
+
+        index = PlexIndex(plex_runtime) if body.provider == "plex" else JellyfinIndex(container_apps)
+        return await execute(index, body)
+
+    @app.get("/v1/library/key", dependencies=[Depends(secure_workflow)])
+    async def library_key_status():
+        from agent.library import KEY, JellyfinIndex
+
+        return JellyfinIndex(container_apps).store.status(KEY)
+
+    @app.put("/v1/library/key", dependencies=[Depends(secure_workflow)])
+    async def configure_library(body: LibraryKey):
+        from agent.library import JellyfinIndex
+
+        return await JellyfinIndex(container_apps).configure(body.key.get_secret_value())
+
+    @app.delete("/v1/library/key", dependencies=[Depends(secure_workflow)])
+    async def revoke_library():
+        from agent.library import KEY, JellyfinIndex
+
+        return JellyfinIndex(container_apps).store.delete(KEY)
 
     @app.get("/v1/plex/libraries", dependencies=[Depends(secure_workflow)])
     async def plex_libraries():

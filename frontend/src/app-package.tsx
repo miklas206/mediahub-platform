@@ -1,3 +1,4 @@
+import "./library-delivery.css";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { packageReadiness } from "./app-readiness";
@@ -33,6 +34,7 @@ type Location = {
   label: string;
   ready: boolean;
   readOnly?: boolean;
+  kind?: string;
 };
 
 export function PackageSetup({
@@ -45,6 +47,7 @@ export function PackageSetup({
   const endpoint = "/app-packages/" + app;
   const state = usePageSnapshot<PackageStatus>(endpoint, 3000);
   const confirm = useConfirm();
+  const [libraryLocation, setLibraryLocation] = useState("");
   const [location, setLocation] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -70,6 +73,7 @@ export function PackageSetup({
     try {
       const result = await api<{ operationId: string }>(endpoint, "POST", {
         location,
+        ...(app === "mediaupload" && libraryLocation ? { libraryLocation } : {}),
       });
       setOperation(result.operationId);
       state.reload();
@@ -92,12 +96,18 @@ export function PackageSetup({
       ? safeAppUrl(state.data.url, "org.mediahub." + app)
       : "";
   return (
-    <section className="panel stack">
+    <section className="panel stack library-setup">
       {app !== "plex-gpu-transcoder" && (
         <>
           <p role="status">{readiness.installed && <>{t("Installed")} · </>}{t(readiness.label)}</p>
           {readiness.installed && readiness.status === "degraded" && <p>{t("Check the app and its gateway on the host, then try again.")}</p>}
           {!readiness.installed && <PackageStorage app={app} value={location} onChange={setLocation} />}
+          {app === "mediaupload" && (
+            <>
+              <PackageStorage app={app} value={libraryLocation} onChange={setLibraryLocation} library />
+              <p>{t("Only the new MediaUpload subfolder is writable. Existing files in the library remain read-only.")}</p>
+            </>
+          )}
         </>
       )}
       {app !== "plex-gpu-transcoder" && !readiness.installed && !location && (
@@ -187,7 +197,9 @@ function PackageStorage({
   app,
   value,
   onChange,
+  library = false,
 }: {
+  library?: boolean;
   app: App;
   value: string;
   onChange: (id: string) => void;
@@ -196,18 +208,18 @@ function PackageStorage({
     "/storage-control",
   );
   const locations = (data?.locations || []).filter(
-    (row) => row.ready && (app !== "video-downloader" || !row.readOnly),
+    (row) => row.ready && (!library || row.kind === "local") && ((!library && app !== "video-downloader") || !row.readOnly),
   );
   return (
     <div>
       <label>
         {t(
-          app === "mediaupload" ? "Read-only media library" : "Download folder",
+          library ? "Library for prepared files (optional)" : app === "mediaupload" ? "Read-only media library" : "Download folder",
         )}
         <select value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">
             {t(
-              "Keep existing settings, or select a folder for first installation",
+              library ? "Keep current export settings" : "Keep existing settings, or select a folder for first installation",
             )}
           </option>
           {locations.map((row) => (

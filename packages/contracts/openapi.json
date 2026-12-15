@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MediaHub API",
-    "version": "0.6.109"
+    "version": "0.6.110"
   },
   "paths": {
     "/api/v1/users": {
@@ -2350,6 +2350,117 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sso/libraries/{app}": {
+      "post": {
+        "summary": "Library Request",
+        "operationId": "library_request_api_v1_sso_libraries__app__post",
+        "parameters": [
+          {
+            "name": "app",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/container-apps/jellyfin/library-key": {
+      "get": {
+        "summary": "Library Key Status",
+        "operationId": "library_key_status_api_v1_container_apps_jellyfin_library_key_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Library Key",
+        "operationId": "library_key_api_v1_container_apps_jellyfin_library_key_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Clear Library Key",
+        "operationId": "clear_library_key_api_v1_container_apps_jellyfin_library_key_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -9876,6 +9987,93 @@
         ],
         "title": "Invitation"
       },
+      "LibraryKey": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 16,
+            "format": "password",
+            "title": "Key",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "LibraryKey"
+      },
+      "LibraryRequest": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "download",
+              "upload"
+            ],
+            "title": "Purpose",
+            "default": "download"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "plex",
+              "jellyfin"
+            ],
+            "title": "Provider"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "scan",
+              "check",
+              "jellyfin-all"
+            ],
+            "title": "Action",
+            "default": "list"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "LibraryRequest"
+      },
       "LogicalInput": {
         "properties": {
           "name": {
@@ -11976,6 +12174,13 @@
       },
       "mediahub__app_packages__Selection": {
         "properties": {
+          "libraryLocation": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "Librarylocation",
+            "default": ""
+          },
           "location": {
             "type": "string",
             "maxLength": 100,

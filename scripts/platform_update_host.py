@@ -1362,8 +1362,13 @@ class HostUpdater:
         app = request.get("app")
         operation = request.get("operationId")
         location = request.get("location")
+        library = request.get("libraryLocation", "")
+        fields = {"action", "app", "operationId", "location"}
         if (
-            set(request) != {"action", "app", "operationId", "location"}
+            set(request) not in (fields, fields | {"libraryLocation"})
+            or not isinstance(library, str)
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{0,100}", library)
+            or ("libraryLocation" in request and app != "mediaupload")
             or app not in ("plex-gpu-transcoder", "video-downloader", "mediaupload")
             or not isinstance(operation, str)
             or not re.fullmatch(r"[0-9a-f]{32}", operation)
@@ -1392,6 +1397,7 @@ class HostUpdater:
                 app,
                 operation,
                 location,
+                *([library] if library else []),
             )
         except subprocess.SubprocessError:
             status_path = self.updates / ("package-" + app + ".json")

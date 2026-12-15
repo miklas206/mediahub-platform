@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { AppUninstall } from "./app-uninstall";
+import { JellyfinLibrary } from "./jellyfin-library";
 import { AppVPNDomainPanel } from "./app-vpn-domain";
 import type { InstalledAppInfo } from "./contracts";
 import { t, translateText } from "./i18n";
@@ -231,6 +232,9 @@ export function ContainerAppSetup({ app }: { app: string }) {
       </header>
       {app === "jellyfin" && registered && (
         <AppVPNDomainPanel appId={registered.id} app="jellyfin" />
+      )}
+      {app === "jellyfin" && registered && status?.installation.hostId === "local" && (
+        <JellyfinLibrary running={running} />
       )}
       <ErrorBox
         error={

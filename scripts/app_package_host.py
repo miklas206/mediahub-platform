@@ -1,6 +1,8 @@
 """Activate reviewed optional packages on the local MediaHub Docker host."""
 
 import argparse
+import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -89,7 +91,76 @@ def save_login(root, app, value):
     os.replace(f.name, root / "updates" / ("first-login-" + app + ".json"))
 
 
-def install(root, app, location_id):
+def upload_export(packages, storage, location):
+    """Keep the original read-only source. Bind only a newly reserved, pinned directory."""
+    record = packages / "mediaupload-export.json"
+    previous = json.loads(record.read_text()) if record.is_file() else {}
+    selected = location or previous.get("location")
+    if not selected:
+        return None
+    row = storage.location(selected)
+    parent = Path(row["source"])
+    if (
+        row.get("readOnly")
+        or row["kind"] != "local"
+        or not parent.is_absolute()
+        or parent.resolve(strict=True) != parent
+        or any(c in str(parent) for c in "$:\\\x00\r\n")
+    ):
+        raise Prerequisite("Choose a writable local media folder for library export.")
+    destination = parent / "MediaUpload"
+    if previous.get("location") != selected:
+        # Create with the app identity. A swapped entry can never receive a root chown.
+        reserved = subprocess.run(
+            [
+                "/usr/bin/python3",
+                "-I",
+                "-c",
+                "import os;os.mkdir('MediaUpload',0o750);print(os.lstat('MediaUpload').st_ino)",
+            ],
+            cwd=parent,
+            user=1000,
+            group=1000,
+            extra_groups=[],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=10,
+            text=True,
+            check=False,
+        )
+        if reserved.returncode:
+            raise Prerequisite(
+                "Choose writable media storage without an existing MediaUpload subfolder."
+            )
+        ino = int(reserved.stdout)
+        previous = {"location": selected, "inode": ino, "source": str(parent)}
+        with tempfile.NamedTemporaryFile(dir=packages, delete=False, mode="w") as stream:
+            json.dump(previous, stream)
+        os.replace(stream.name, record)
+    if (
+        not destination.is_dir()
+        or destination.resolve(strict=True) != destination
+        or previous["inode"] != destination.stat().st_ino
+        or previous["source"] != str(parent)
+        or destination.stat().st_dev != parent.stat().st_dev
+        or not storage.app_access(destination, True)
+    ):
+        raise Prerequisite("Recheck ownership and access to the MediaUpload subfolder.")
+    return str(destination)
+
+
+def upload_auth(root, home):
+    token = (home / "secrets/gateway-token").read_text().strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
+        raise Prerequisite("Check the MediaUpload gateway installation.")
+    key = hmac.new(token.encode(), b"MediaUpload-Library-v1", hashlib.sha256).hexdigest()
+    with tempfile.NamedTemporaryFile(dir=root, delete=False, mode="w") as saved:
+        saved.write(hashlib.sha256(key.encode()).hexdigest())
+        os.fchown(saved.fileno(), 10001, 10001)
+    os.replace(saved.name, root / "updates/mediaupload-library.sha256")
+
+
+def install(root, app, location_id, library_id=""):
     approved = json.loads(Path(__file__).with_name("app-package-releases.json").read_text())[app]
     storage = StorageHost(root)
     lan = str(ipaddress.IPv4Address(storage.policy()["lan"]))
@@ -159,6 +230,9 @@ def install(root, app, location_id):
             )
         command = ["/bin/bash", str(release / "server/install.sh")]
     else:
+        env["MEDIAUPLOAD_LIBRARY_HUB"] = f"https://{lan}:18765"
+        env["MEDIAUPLOAD_LIBRARY_CA"] = str(root / "trust/ca.pem")
+        env["MEDIAUPLOAD_LIBRARY_EXPORT"] = upload_export(packages, storage, library_id) or ""
         command = ["/usr/bin/python3", str(release / "install.py")]
         if source is not None:
             upload_home.mkdir(mode=0o700, exist_ok=True)
@@ -186,6 +260,7 @@ def install(root, app, location_id):
         ):
             save_login(root, app, {"setupUrl": url + "/#setup=" + token})
     elif app == "mediaupload":
+        upload_auth(root, upload_home)
         result["url"] = json.loads((upload_home / "settings.json").read_text())["UPLOAD_ORIGIN"]
         if pending_login.exists():
             save_login(
@@ -218,12 +293,13 @@ if __name__ == "__main__":
     parser.add_argument("app", choices=("plex-gpu-transcoder", "video-downloader", "mediaupload"))
     parser.add_argument("operation")
     parser.add_argument("location", nargs="?", default="")
+    parser.add_argument("library", nargs="?", default="")
     args = parser.parse_args()
     if os.geteuid() or not re.fullmatch(r"[a-f0-9]{32}", args.operation):
         parser.error("Invalid host operation")
     try:
         write_status(args.root, args.app, args.operation, state="running")
-        result = install(args.root, args.app, args.location)
+        result = install(args.root, args.app, args.location, args.library)
         write_status(args.root, args.app, args.operation, state="succeeded", **result)
     except (Prerequisite, StorageError, OSError, ValueError, subprocess.SubprocessError) as error:
         message = (

@@ -48,6 +48,7 @@ from mediahub.hosts_api import router as hosts_router
 from mediahub.imports import ImportPlanner
 from mediahub.integrations.api import router as integrations_router
 from mediahub.integrations.service import IntegrationService
+from mediahub.library import router as library_router
 from mediahub.logging import request_id, setup_logging
 from mediahub.phase2_api import router as phase2_router
 from mediahub.platform_update_runtime import PlatformUpdateRuntime
@@ -363,6 +364,7 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     app.include_router(managed_install_router, prefix="/api/v1")
     app.include_router(sso_router, prefix="/api/v1")
+    app.include_router(library_router, prefix="/api/v1")
     app.include_router(cloudflare_management_router, prefix="/api/v1")
     app.include_router(shared_vpn_router, prefix="/api/v1")
     app.include_router(vpn_gateway_router, prefix="/api/v1")

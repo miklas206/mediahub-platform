@@ -21,6 +21,7 @@ router = APIRouter(prefix="/app-packages", dependencies=[Depends(administrator)]
 
 
 class Selection(StrictModel):
+    libraryLocation: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9_-]*$")
     location: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9_-]*$")
 
 
@@ -87,6 +88,10 @@ def queue(app: App, body: Selection, request: Request):
     if any(root.glob("package-running-*.json")) or updater.status()["state"] in RUNNING:
         raise DomainError("host_busy", "Wait for the current host operation to finish.", 409)
     job = {"action": "app_package", "app": app, "operationId": operation, "location": body.location}
+    if body.libraryLocation:
+        if app != "mediaupload":
+            raise DomainError("library_unavailable", "Select MediaUpload for library export", 422)
+        job["libraryLocation"] = body.libraryLocation
     path = root / ("package-request-" + operation)
     try:
         with path.open("x") as f:

@@ -661,6 +661,10 @@ class ContainerApps:
                     "app_dependency", "Another container uses this app configuration", 409
                 )
         await asyncio.to_thread(clear_directory, root)
+        if app == "jellyfin":
+            from agent.library import KEY, JellyfinIndex
+
+            JellyfinIndex(self).store.delete(KEY)
         # Keep the ownership receipt until the next install; it makes retries safe.
         record["configurationReset"] = True
         record["resetRequired"] = False
