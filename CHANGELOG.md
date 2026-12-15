@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.113
+
+- MediaSeed 0.1.57 viser kildespor og undertekstkladder i biblioteket. Engelsk kan oversættes til dansk på serveren med de oprindelige tidskoder.
+- Billedbaserede undertekster kræver kontrol før oversættelse. Hent SRT, eller gem en separat fil ved filmen. Både nye og opdaterede installationer får lokal model og OCR.
+
 ## 0.6.112
 
 - MediaSeed 0.1.56 lader en administrator parre en Windows-pc og sende valgte biblioteksfiler til HEVC-konvertering med en engangskode og særskilt bekræftelse.
