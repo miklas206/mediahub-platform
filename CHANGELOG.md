@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.108
+
+- MediaSeed 0.1.52 kan måle tilgængelighed via en verificeret MediaVPN-forbindelse og viser tidspunkt, varighed og ukendt status. En kontrol tilføjer aldrig torrenten.
+- Ved sporfletning kan brugeren måle lyd tre steder, afprøve en foreslået forskydning i et kort klip og se, når filmudgaverne ikke passer sammen.
+- MediaVPN 0.2.44 medtager målehjælperen ved ny installation og opdatering. Hjælperen bruger skrivebeskyttet filsystem og deler kun en kontrolleret VPN-forbindelse.
+
 ## 0.6.107
 
 - MediaSeed 0.1.51 fordeler pladsen mellem RSS-feeds, viser forbrug og reservationer og prøver ventende poster igen, når der er plads.
