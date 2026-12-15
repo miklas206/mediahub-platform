@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.109
+
+- Sort and filter MediaSeed search results before pagination. Offer automatic availability checks and bounded file previews for public sources.
+- Keep tracker metadata separate from peer checks and show individual file progress in Downloads. Bundle MediaSeed 0.1.53 and MediaVPN 0.2.45.
+
 ## 0.6.108
 
 - MediaSeed 0.1.52 kan måle tilgængelighed via en verificeret MediaVPN-forbindelse og viser tidspunkt, varighed og ukendt status. En kontrol tilføjer aldrig torrenten.
