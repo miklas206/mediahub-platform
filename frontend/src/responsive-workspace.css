@@ -3,6 +3,18 @@
 .topbar { min-height: 56px; height: 56px; }
 @media (max-width: 760px) { .main-content { padding-inline: 16px; } .topbar { height: auto; } }
 
+/* The brand and the search button both need room for their focus rings. */
+@media (max-width: 355px) {
+  .mobile-brand .brand { font-size: 15px; gap: 4px; }
+  .mobile-brand .brand img { width: 23px; height: 23px; }
+}
+
+/* Keep tabbed controls in view between the fixed header and footer. */
+html:has(.app-shell) { scroll-padding-block: 76px 60px; }
+@media (max-width: 760px) {
+  html:has(.app-shell) { scroll-padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
+}
+
 @media (max-width: 680px) {
   .activity-timeline,
   .activity-timeline tbody { display: block; min-width: 0; width: 100%; }
@@ -19,4 +31,36 @@
   .activity-timeline td:nth-child(2) { grid-column: 1 / -1; overflow-wrap: anywhere; }
   .activity-timeline td:nth-child(3) { grid-column: 1 / -1; font-size: 12px; }
   .activity-timeline td:last-child { grid-column: 2; grid-row: 1; }
+}
+
+.users-panel .panel-heading { gap: 12px; flex-wrap: wrap; }
+.users-panel .button-row { gap: 12px; }
+.user-list { container-type: inline-size; }
+.user-list td { overflow-wrap: anywhere; vertical-align: middle; }
+.user-list .button-row button { min-width: 40px; min-height: 40px; padding: 10px; }
+.user-field { display: none; }
+@container (max-width: 580px) {
+  .user-list table, .user-list tbody { display: block; }
+  .user-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .user-list tbody tr {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .user-list td {
+    display: grid;
+    grid-template-columns: minmax(80px, 35%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    border: 0;
+    padding: 0;
+  }
+  .user-field { display: block; font-size: 12px; color: var(--muted); }
 }

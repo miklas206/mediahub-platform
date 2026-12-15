@@ -1,4 +1,5 @@
 import { Brand, HubTopbar, HubFooter, installationName } from "./hub-frame";
+import "./assisted-setup.css";
 import { setupPath } from "./app-readiness";
 import { NavIcon } from "./nav-icon";
 import {

@@ -6,6 +6,11 @@
   flex-direction: column;
   gap: 16px;
 }
+.phase-content > label:has(> select) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
 .phase-content > button {
   align-self: flex-start;
 }
@@ -211,9 +216,10 @@
 }
 .settings-tabs {
   display: flex;
-  gap: 4px;
+  /* Leave room for the keyboard outline on all four sides. */
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 5px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -225,8 +231,8 @@
 .settings-tabs button {
   flex: none;
   white-space: nowrap;
-  min-height: 38px;
-  padding: 7px 13px;
+  min-height: 40px;
+  padding: 8px 12px;
   border-color: transparent;
   background: transparent;
   color: var(--muted);

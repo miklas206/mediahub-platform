@@ -1,0 +1,377 @@
+.assisted-setup-intro {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.assisted-setup-intro p {
+  margin: 0.25rem 0 0;
+}
+.assisted-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 1.5rem;
+}
+.assisted-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.assisted-steps li > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.assisted-steps li.current {
+  color: var(--text);
+  font-weight: 650;
+}
+.assisted-steps li.current > span,
+.assisted-steps li.done > span {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.assisted-step {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: clamp(14px, 3vw, 20px);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.assisted-step h3,
+.assisted-step p {
+  margin: 0;
+}
+.assisted-step > a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+}
+.assisted-step > a svg {
+  flex: none;
+}
+.assisted-step label {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.assisted-step label small {
+  color: var(--muted);
+}
+.assisted-step textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 6.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+}
+.setup-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.setup-choice-grid button {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+  align-content: start;
+}
+.setup-choice-grid button span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.setup-choice-grid button.selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.setup-review-grid {
+  display: grid;
+  grid-template-columns: minmax(9rem, 0.6fr) minmax(0, 1.4fr);
+  gap: 0.65rem 1rem;
+}
+.setup-review-grid span {
+  color: var(--muted);
+}
+.setup-review-grid strong {
+  overflow-wrap: anywhere;
+}
+.setup-safety-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  border-radius: 9px;
+  background: var(--accent-bg);
+}
+.setup-safety-note svg {
+  flex: none;
+  color: var(--accent);
+}
+.assisted-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.assisted-actions > button:last-child {
+  justify-self: end;
+}
+.assisted-actions > span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.assisted-actions button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.assisted-actions + .success {
+  margin-top: 1rem;
+}
+.cloudflare-profile-list {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1rem 0;
+}
+.cloudflare-profile-list article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.cloudflare-profile-list article > div:first-child {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.cloudflare-profile-list small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.store-hero {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.store-hero h2,
+.store-hero p {
+  margin: 0.25rem 0 0;
+}
+.store-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+}
+.store-grid {
+  align-items: stretch;
+}
+.store-grid > .layout-item > .store-card,
+.store-grid > .layout-item > .layout-item-content > .store-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 23rem;
+}
+.store-card-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 1rem 0;
+}
+.store-card-secondary-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+}
+.store-card > .store-card-footer {
+  min-height: 5rem;
+  margin: 0;
+}
+.store-card-action .primary,
+.assisted-actions .primary,
+.store-callout .primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  text-decoration: none;
+}
+.store-card details {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.store-card details > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.store-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+.store-callout p {
+  margin: 0.25rem 0 0;
+}
+.store-discovery-grid,
+.store-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+}
+.store-discovery-grid > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 0.45rem 0.7rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--raised);
+}
+.store-discovery-grid svg {
+  color: var(--accent);
+}
+.store-discovery-grid p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+}
+.store-form-grid label {
+  min-width: 0;
+  align-content: start;
+}
+.install-command-block {
+  overflow-x: auto;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.install-command-block.fjordhub-install-console {
+  box-sizing: border-box;
+  height: 200px;
+  max-height: 35vh;
+  overflow: auto;
+}
+.store-success {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+@media (max-width: 700px) {
+  .assisted-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .setup-choice-grid {
+    grid-template-columns: 1fr;
+  }
+  .setup-review-grid {
+    grid-template-columns: 1fr;
+  }
+  .setup-review-grid strong {
+    margin-bottom: 0.45rem;
+  }
+  .assisted-actions {
+    gap: 12px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .assisted-actions > span {
+    display: none;
+  }
+  .cloudflare-profile-list article {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .store-hero,
+  .store-callout {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .store-grid > .layout-item > .store-card,
+  .store-grid > .layout-item > .layout-item-content > .store-card {
+    min-height: 0;
+  }
+}
+
+.fjordhub-step-navigation {
+  scroll-margin-top: 24px;
+  margin-bottom: 1rem;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+.fjordhub-step-navigation:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.fjordhub-step-navigation .assisted-actions {
+  margin-top: 0;
+}
+
+@media (max-width: 700px) {
+  .fjordhub-step-navigation .assisted-actions > span {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+  }
+}

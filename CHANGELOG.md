@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.119
+
+- Giv fokusrammer plads mellem knapper, tekst og skillelinjer på både pc og telefon.
+- Bevar afstanden i installationsguider, også når de åbnes direkte.
+- Medtag MediaSeed 0.1.60 og MediaVPN 0.2.51 og opdatér de tre signerede app-pakker.
+
 ## 0.6.118
 
 - MediaVPN 0.2.50 lukker straks MediaSeeds port ved en afvist forbindelse til porttjenesten. Efter en kort afbrydelse kan den hurtigere åbne igen, når både VPN-adresse, TCP og UDP er bekræftet på ny.

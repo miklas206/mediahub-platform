@@ -2405,7 +2405,7 @@ td time {
   }
   .footer {
     left: 0;
-    bottom: calc(63px + env(safe-area-inset-bottom));
+    bottom: calc(68px + env(safe-area-inset-bottom));
     padding: 8px 16px;
     flex-direction: column;
     gap: 5px;

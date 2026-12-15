@@ -196,7 +196,7 @@
 }
 @media (max-width: 700px) {
   .topbar-actions {
-    gap: 6px;
+    gap: 10px;
   }
   .workspace-search-trigger {
     width: 38px;

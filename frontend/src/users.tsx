@@ -42,7 +42,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     catch (error) { setFailure((error as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="panel">
+  return <section className="panel users-panel">
     <div className="panel-heading"><h2>{t("Users")}</h2><button disabled={busy} onClick={() => { setEditing({ username: "", role: "user", appRoles: {} }); setPassword(""); }}><Plus size={16} /> {t("Add user")}</button></div>
     {(error || failure) && <NotificationPopup tone="danger">{error || failure}</NotificationPopup>}
     {editing && <form className="settings-form" onSubmit={save}>
@@ -54,8 +54,30 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       {apps.error && <NotificationPopup tone="danger">{apps.error}</NotificationPopup>}
       <div className="button-row"><button disabled={busy} type="submit">{t("Save user")}</button><button type="button" onClick={() => setEditing(null)}><X size={16} /> {t(" Cancel")}</button></div>
     </form>}
-    <div style={{ overflowX: "auto" }}><table><thead><tr><th>{t("Username")}</th><th>{t("Hub role")}</th><th>{t("Created")}</th><th>{t("Actions")}</th></tr></thead><tbody>
-      {(data || []).map(user => <tr key={user.id}><td>{user.username}{user.id === currentUserId ? t(" (you)") : ""}</td><td>{t(user.role === "administrator" ? "Administrator" : "User")}</td><td>{new Date(user.createdAt).toLocaleDateString(getLocale())}</td><td><div className="button-row"><button title={t("Edit user")} aria-label={t("Edit {name}", {name: user.username})} disabled={busy} onClick={() => { setEditing(user); setPassword(""); }}><Pencil size={16} /></button><button title={t("Delete user")} aria-label={t("Delete {name}", {name: user.username})} disabled={busy || user.id === currentUserId} onClick={() => remove(user)}><Trash2 size={16} /></button></div></td></tr>)}
+    <div className="user-list"><table><thead><tr><th scope="col">{t("Username")}</th><th scope="col">{t("Hub role")}</th><th scope="col">{t("Created")}</th><th scope="col">{t("Actions")}</th></tr></thead><tbody>
+      {(data || []).map(user => (
+        <tr key={user.id}>
+          <td>
+            <span className="user-field" aria-hidden="true">{t("Username")}</span>
+            <span>{user.username}{user.id === currentUserId ? t(" (you)") : ""}</span>
+          </td>
+          <td>
+            <span className="user-field" aria-hidden="true">{t("Hub role")}</span>
+            <span>{t(user.role === "administrator" ? "Administrator" : "User")}</span>
+          </td>
+          <td>
+            <span className="user-field" aria-hidden="true">{t("Created")}</span>
+            <span>{new Date(user.createdAt).toLocaleDateString(getLocale())}</span>
+          </td>
+          <td>
+            <span className="user-field" aria-hidden="true">{t("Actions")}</span>
+            <div className="button-row">
+              <button title={t("Edit user")} aria-label={t("Edit {name}", {name: user.username})} disabled={busy} onClick={() => { setEditing(user); setPassword(""); }}><Pencil size={16} /></button>
+              <button title={t("Delete user")} aria-label={t("Delete {name}", {name: user.username})} disabled={busy || user.id === currentUserId} onClick={() => remove(user)}><Trash2 size={16} /></button>
+            </div>
+          </td>
+        </tr>
+      ))}
     </tbody></table></div>
   </section>;
 }

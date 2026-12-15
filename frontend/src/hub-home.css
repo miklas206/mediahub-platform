@@ -87,6 +87,11 @@
 .hub-management p {
   font-size: 12px;
 }
+.hub-home .reference-page-title > a {
+  display: inline-flex;
+  margin-top: 10px;
+  padding-block: 4px;
+}
 .hub-search {
   display: flex;
   align-items: center;
@@ -101,6 +106,8 @@
 }
 .hub-search:focus-within {
   border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 .hub-search input {
   border: 0;
@@ -114,7 +121,7 @@
 .hub-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 10px;
   padding: 17px 0;
 }
 .hub-filters button {

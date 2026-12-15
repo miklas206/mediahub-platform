@@ -1,33 +1,33 @@
 {
   "schema": "mediahub-packages/v1",
-  "sequence": 1,
-  "publishedAt": 1797345160,
+  "sequence": 4,
+  "publishedAt": 1797377626,
   "keyId": "0989d1a4ad9170d2",
   "apps": [
     {
       "app": "mediaupload",
-      "version": "0.1.44",
-      "sha256": "168b3df8d2d33005a6bf913fd125eff6b0fec30d6fa45b2cc2216fa36c0974dd",
-      "sourceCommit": "c2ee7a19d9ec436637e16d940c5195de958bdd74",
+      "version": "0.1.45",
+      "sha256": "0a15da75bc42f9ee000f730e58361bef6d10ad22a5cb06f32ede1e1cf650995b",
+      "sourceCommit": "cf6e0ce61896eb178e471693642d92c035c04cb9",
       "minimumHub": "0.6.96",
       "minimumInstaller": 1
     },
     {
       "app": "plex-gpu-transcoder",
-      "version": "0.4.6",
-      "sha256": "dedc3ea0661cd05da21255f77e3557b4529784f3421ddf7d19e729db23dc76b8",
-      "sourceCommit": "826318871348a87003c6890d561022af1a1f5bb4",
+      "version": "0.4.7",
+      "sha256": "4e97644b8a3b78f44623020a1c6f6892bd265cb77e4430f01f7eebb4fe7d83b6",
+      "sourceCommit": "c3ce64840f850ec3a466670488c0d1da918bbd14",
       "minimumHub": "0.6.96",
       "minimumInstaller": 1
     },
     {
       "app": "video-downloader",
-      "version": "1.4.7",
-      "sha256": "e4e1f37116efa4c4b498343f48874805c1a22845ed62b0c9e13a69792bb96bfa",
-      "sourceCommit": "c8b777e2eb57b3c1d2e5dd9071ad6753d7a6a8c7",
+      "version": "1.4.8",
+      "sha256": "35d0d4af8175e14d6e5c33c1859dc0db474e70c58039282bfa5d2f5eb8148cc9",
+      "sourceCommit": "e2a10204a21f567812c494e4a39d761e3ff99448",
       "minimumHub": "0.6.96",
       "minimumInstaller": 1
     }
   ],
-  "signature": "lErBgXVWAgG2jc3T4DKl/dsClS67kAvvK9TAVWYlkGiosTVM8U0keTziitsDVoc/c5VtuY30DZwDKweXcnzpDA=="
+  "signature": "qWzV+UoGxNxq6IXQpF8QaZfHmB63IylHYav4+WnuBzHeKmK0lSEo0V0xhg4fCRKNwwzBCVd9mlvgX9tuuMSyCw=="
 }

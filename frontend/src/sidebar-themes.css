@@ -14,7 +14,7 @@
 .sidebar-close { display: none; flex: none; }
 .sidebar .nav-label { display: flex; align-items: center; gap: 12px; padding: 23px 10px 12px; margin: 0; font-size: 9px; letter-spacing: .18em; }
 .sidebar .nav-label::after { content: ""; height: 1px; flex: 1; background: var(--line); }
-.sidebar > nav { gap: 8px; padding: 3px 5px 8px; margin-inline: -5px; }
+.sidebar > nav { gap: 10px; padding: 9px; margin-inline: -9px; }
 :root[data-look]:not([data-look="classic"]) .sidebar > nav a { min-height: 47px; font-size: 13px; }
 .sidebar-bottom { display: grid; gap: 10px; padding-top: 20px; }
 .sidebar .sidebar-connection { margin: 0; padding: 10px 9px; border: 0; border-radius: 0; background: transparent; font-size: 11px; gap: 10px; box-shadow: none; }

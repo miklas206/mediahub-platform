@@ -48,6 +48,9 @@
 .signed-catalog .catalog-item summary {
   font-size: 0.92rem;
 }
+.signed-catalog .catalog-item details {
+  margin-top: 10px;
+}
 .signed-catalog details summary {
   cursor: pointer;
   padding-block: 0.42rem;

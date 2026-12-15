@@ -95,9 +95,6 @@ export function FjordHubStorePage() {
 
   return (
     <div className="stack store-install-page">
-      <Link className="text-link" to="/">
-        {t("Back to MediaHub")}
-      </Link>
       <Panel title={t("Guided FjordHub deployment")}>
         <div className="assisted-setup-intro">
           <div className="store-hero-icon">

@@ -29,6 +29,73 @@ test("compact branding and settings tabs fit narrow screens without horizontal s
   }
 });
 
+test("focus rings on settings tabs clear neighbouring buttons and the panel edges", async ({ page }) => {
+  await page.goto("/settings?section=Appearance");
+  const tabs = page.locator(".settings-tabs");
+  await expect(tabs).toBeVisible();
+  for (const width of [320, 390, 768, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.keyboard.press("Tab");
+    await tabs.locator("button").first().focus();
+    await expect(tabs.locator("button:focus-visible")).toHaveCount(1);
+    const clearance = await tabs.evaluate((panel) => {
+      const focused = panel.querySelector("button:focus-visible")!;
+      const style = getComputedStyle(focused);
+      const extent = Math.max(0, parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth));
+      const outer = panel.getBoundingClientRect();
+      const buttons = Array.from(panel.querySelectorAll("button"), (node) => node.getBoundingClientRect())
+        .filter((box) => box.width && box.height);
+      const distances = buttons.flatMap((box, i) => [
+        box.left - outer.left - panel.clientLeft,
+        outer.right - box.right - panel.clientLeft,
+        box.top - outer.top - panel.clientTop,
+        outer.bottom - box.bottom - panel.clientTop,
+        ...buttons.slice(i + 1).map((next) => Math.max(
+          box.left - next.right, next.left - box.right,
+          box.top - next.bottom, next.top - box.bottom,
+        )),
+      ]);
+      return {
+        width: parseFloat(style.outlineWidth),
+        remaining: Math.min(...distances) - extent,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    expect(clearance.width).toBeGreaterThan(0);
+    expect(clearance.remaining, "Space outside focus at " + width).toBeGreaterThanOrEqual(3);
+    expect(clearance.overflow).toBeLessThanOrEqual(1);
+  }
+});
+
+test("user actions and the selected app navigation fit the available panel width", async ({ page }) => {
+  await page.route("**/api/v1/users", (route) => route.fulfill({ json: { data: [
+    { id: "design-example", username: "review", role: "administrator", createdAt: "2026-10-09T12:00:00Z" },
+    { id: "second", username: "LongUsername".repeat(6), role: "user", createdAt: "2026-10-09T12:00:00Z" },
+  ] } }));
+  await page.goto("/settings?section=Users");
+  const list = page.locator(".user-list");
+  await expect(list.locator("tbody tr")).toHaveCount(2);
+  await expect(list.locator("tbody tr").first().locator("button").last()).toBeDisabled();
+  for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await list.evaluate((table) => {
+      const area = table.getBoundingClientRect();
+      return table.scrollWidth <= table.clientWidth + 1 &&
+        Array.from(table.querySelectorAll("button")).every((button) => {
+          const box = button.getBoundingClientRect();
+          return box.left >= area.left + 8 && box.right <= area.right - 8;
+        });
+    }), "User actions at " + width).toBe(true);
+    for (const layout of ["topbar", "dock-top", "dock-bottom", "launcher", "sidebar"]) {
+      const overflow = await page.evaluate((name) => {
+        document.documentElement.dataset.navigation = name;
+        return document.documentElement.scrollWidth - innerWidth;
+      }, layout);
+      expect(overflow, layout + " at " + width).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 // These examples use isolated browser fixtures; production never receives demo data.
 const gib = 1024 ** 3;
 const mib = 1024 ** 2;
@@ -385,7 +452,7 @@ async function designFixtures(page: Page) {
       data = {
         id: "design-example",
         username: "abekat",
-        role: "admin",
+        role: "administrator",
         csrf: "design-example",
         ...preferences,
       };

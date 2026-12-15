@@ -321,7 +321,7 @@ function PackageStorage({
       ((!library && app !== "video-downloader") || !row.readOnly),
   );
   return (
-    <div>
+    <div className="package-storage">
       <label>
         {t(
           library

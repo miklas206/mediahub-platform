@@ -12,7 +12,8 @@
 }
 .health-report,
 .cleanup-review {
-  margin-top: 1.15rem;
+  /* The surrounding panel clips descendants at its rounded border. */
+  padding: 0 clamp(16px, 3vw, 23px) 22px;
 }
 .health-report :is(h3, h4, p, ul),
 .cleanup-review :is(h3, h4, p, ul) {
@@ -22,9 +23,19 @@
 .cleanup-review summary {
   cursor: pointer;
   min-height: 44px;
-  padding: 0.65rem 0;
+  padding: 0.65rem 10px;
+  border-radius: 6px;
   font-weight: 600;
   color: var(--text);
+}
+.health-report details[open] > summary,
+.cleanup-review details[open] > summary {
+  margin-bottom: 12px;
+}
+.cleanup-review .text-link {
+  width: fit-content;
+  margin-top: 12px;
+  padding-block: 4px;
 }
 .health-report details[open] > .health-item + .health-item {
   margin-top: 0.65rem;

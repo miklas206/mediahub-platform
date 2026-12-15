@@ -18,7 +18,7 @@
   margin: 0;
 }
 .gpu-setup-heading p {
-  margin-bottom: 16px;
+  margin: 8px 0 16px;
 }
 .gpu-setup-heading > button {
   flex-shrink: 0;
