@@ -66,6 +66,12 @@ export type Metrics = {
   };
 };
 export type Activity = {
+  incident?: {
+    startedAt: string;
+    resolvedAt: string | null;
+    apps: string[];
+    state: "blocked" | "recovered" | "disabled";
+  };
   id: string;
   timestamp: string;
   source: string;

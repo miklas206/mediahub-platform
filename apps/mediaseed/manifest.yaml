@@ -3,7 +3,7 @@ id: org.mediahub.mediaseed
 name: MediaSeed
 description: Manage torrents, RSS feeds and tracker accounts.
 category: downloads
-version: 0.1.49
+version: 0.1.50
 maintainer: {name: MediaHub contributors}
 icon: mediaseed
 repository: https://github.com/miklas206/mediaseed

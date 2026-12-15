@@ -26,6 +26,7 @@ export type OperationState = {
   details: string[];
   console?: string[];
   connectionLost?: boolean;
+  waitingForJobs?: { id: string; explanation: string };
 };
 
 export function redactOperationDetail(value: string) {
@@ -99,6 +100,9 @@ export function OperationProgress({
           <span className="operation-kicker">{t("Operation")}</span>
           <h3>{translateText(operation.title)}</h3>
           <p>{translateText(operation.message)}</p>
+          {operation.waitingForJobs && (
+            <p>{operation.waitingForJobs.explanation}</p>
+          )}
         </div>
         <strong>{operation.indeterminate ? t("Working...") : `${progress}%`}</strong>
       </div>

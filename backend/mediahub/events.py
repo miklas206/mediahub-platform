@@ -4,6 +4,7 @@ import json
 from sqlalchemy import select
 
 from mediahub.db import Activity, Event, Notification
+from mediahub.vpn_incident import incident_details
 
 
 class EventBus:
@@ -102,7 +103,7 @@ class EventBus:
 
     def activity(self, limit: int = 50):
         with self.sessions() as db:
-            events = db.scalars(select(Event).order_by(Event.created_at.desc()).limit(limit)).all()
+            events = db.scalars(select(Event).order_by(Event.updated_at.desc()).limit(limit)).all()
             return [
                 {
                     "id": e.id,
@@ -111,6 +112,7 @@ class EventBus:
                     "event": e.type,
                     "message": e.message,
                     "severity": e.severity,
+                    **incident_details(e),
                 }
                 for e in events
             ]

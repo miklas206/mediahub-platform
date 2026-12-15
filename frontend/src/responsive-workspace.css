@@ -2,3 +2,21 @@
 .main-content { max-width: 1492px; width: 100%; padding-inline: 26px; }
 .topbar { min-height: 56px; height: 56px; }
 @media (max-width: 760px) { .main-content { padding-inline: 16px; } .topbar { height: auto; } }
+
+@media (max-width: 680px) {
+  .activity-timeline,
+  .activity-timeline tbody { display: block; min-width: 0; width: 100%; }
+  .activity-timeline thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .activity-timeline tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 12px;
+    padding: 14px 16px;
+  }
+  .activity-timeline tr + tr { border-top: 1px solid var(--border); }
+  .activity-timeline td { display: block; border: 0; min-width: 0; padding: 0; }
+  .activity-timeline td:first-child { align-self: center; font-size: 12px; }
+  .activity-timeline td:nth-child(2) { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .activity-timeline td:nth-child(3) { grid-column: 1 / -1; font-size: 12px; }
+  .activity-timeline td:last-child { grid-column: 2; grid-row: 1; }
+}

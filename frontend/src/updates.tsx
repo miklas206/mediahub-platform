@@ -1,5 +1,5 @@
 import { useConfirm } from "./confirmation-dialog";
-import { translateText, t } from "./i18n";
+import { getLocale, translateText, t } from "./i18n";
 
 import { UpdateRestartNotice } from "./update-restart-notice";
 import { AgentUpdates } from "./agent-updates";
@@ -228,16 +228,54 @@ type QueueStatus = {
   coreUpdated?: boolean;
   summaryUpdated?: boolean;
   logs: string[];
-  items: { name: string; state: string; kind?: string; operationId?: string }[];
+  items: {
+    name: string;
+    state: string;
+    kind?: string;
+    operationId?: string;
+    waitingSince?: number;
+    blockers?: Record<string, number>;
+  }[];
 };
+
+const waitingFor: Record<string, [string, string]> = {
+  conversions: ["1 conversion", "{count} conversions"],
+  uploads: ["1 upload", "{count} uploads"],
+  moves: ["1 file move", "{count} file moves"],
+  requests: ["1 change in progress", "{count} changes in progress"],
+  downloads: ["1 active download", "{count} active downloads"],
+  playbacks: ["1 active playback", "{count} active playbacks"],
+  maintenance: ["1 other update", "{count} other updates"],
+};
+
+function queueWait(item: QueueStatus["items"][number]) {
+  const jobs = Object.entries(item.blockers || {}).flatMap(([key, count]) => {
+    const labels = Object.hasOwn(waitingFor, key) && waitingFor[key];
+    return labels && count > 0 ? [t(labels[count === 1 ? 0 : 1], { count })] : [];
+  });
+  return !jobs.length || item.blockers?.unavailable
+    ? t("{app} is waiting for a verified count of active jobs", { app: item.name })
+    : t("{app} is waiting for {jobs}", { app: item.name, jobs: jobs.join(", ") });
+}
+
 export function queueOperation(job: QueueStatus, coreOperationId?: string | null): OperationState {
+  const waiting = job.state === "running" && job.items.find((item) => item.state === "waiting_idle");
   const previous = job.state !== "running" && coreOperationId && job.items.some(
     (item) => item.kind === "core" && item.operationId && item.operationId !== coreOperationId,
   );
   return {
-    title: previous ? "Previous update queue" : "Update all",
+    title: previous ? "Previous update queue" : waiting ? t("Installation queued") : "Update all",
+    waitingForJobs: waiting && job.operationId ? {
+      id: job.operationId,
+      explanation: [
+        waiting.waitingSince ? t("Waiting since {time}.", {
+          time: new Date(waiting.waitingSince * 1000).toLocaleString(getLocale()),
+        }) : "",
+        t("Installation starts automatically when the work finishes. You can close this page."),
+      ].filter(Boolean).join(" "),
+    } : undefined,
     status:
-      job.state === "succeeded"
+      job.state === "cancelled" ? "deferred" : job.state === "succeeded"
         ? "success"
         : job.state === "running"
           ? "running"
@@ -245,7 +283,7 @@ export function queueOperation(job: QueueStatus, coreOperationId?: string | null
     progress: job.progress || 0,
     message: previous
       ? "This is a previous queue result. See the newer MediaHub update separately."
-      : job.message || "Updates continue on the server",
+      : waiting ? queueWait(waiting) : job.message || "Updates continue on the server",
     console: job.logs,
     details: [
       "You can navigate away, refresh or close the browser. Return here to follow progress.",
@@ -412,7 +450,9 @@ export function UpdatesPage({
   async function installManaged(app: AppInfo) {
     if (
       busy ||
-      !(await confirm(t("Update only {name}?", { name: app.name }), {
+      !(await confirm(app.packageId === "org.mediahub.plex"
+        ? t("Update Plex after playback finishes? The server saves a rollback snapshot before installation.")
+        : t("Update only {name}?", { name: app.name }), {
         title: app.name,
         confirmLabel: t("Install update"),
       }))
@@ -437,7 +477,11 @@ export function UpdatesPage({
     if (!apps || !batchPlan.tasks.length || busy) return;
     if (
       !(await confirm(
-        `Update ${batchPlan.tasks.map((task) => task.name).join(", ")}? Plex playback may pause. Updates continue on the server if you leave or close this page. Core updates last.${batchPlan.manual.length ? ` Manual updates remain: ${batchPlan.manual.map((item) => item.name).join(", ")}.` : ""}`,
+        t("Update {apps}? The server waits for active jobs and Plex playback to finish. You can close this page. MediaHub updates last.", {
+          apps: batchPlan.tasks.map((task) => task.name).join(", "),
+        }) + (batchPlan.manual.length ? " " + t("Manual updates remain: {apps}.", {
+          apps: batchPlan.manual.map((item) => item.name).join(", "),
+        }) : ""),
         { title: "Update all?", confirmLabel: "Update all" },
       ))
     )
@@ -671,62 +715,6 @@ export function UpdatesPage({
       if (running) running.state = "error";
       task.details.push("Update request failed · no update was installed");
       task.publish(100, "error", "The release check could not be completed.");
-      reportError(caught);
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function updatePlex(id: string) {
-    if (busy || !versions[id]?.available || !plexUpdateReady(plexChecks[id]))
-      return;
-    if (
-      !(await confirm(
-        "Update Plex? Playback will pause. Media files are not changed; a configuration rollback snapshot is created first.",
-        { title: "Update Plex?", confirmLabel: "Update Plex" },
-      ))
-    )
-      return;
-    const task = operationTask(
-      "Update Plex",
-      [
-        "Send approved request",
-        "Run rollback-protected update",
-        "Verify Plex health",
-      ],
-      (value) => updateOperation(id, value),
-    );
-    setBusy(`update:${id}`);
-    setPlexChecks((current) => ({ ...current, [id]: {} }));
-    setError("");
-    task.steps[0].state = "running";
-    task.publish(10, "running", "Sending the approved Plex update request…");
-    try {
-      task.steps[0].state = "complete";
-      task.details.push("POST /plex/update · approved by administrator");
-      task.steps[1].state = "running";
-      task.publish(
-        45,
-        "running",
-        "The server is creating a rollback snapshot and updating Plex…",
-      );
-      const result = await api<{ message: string }>("/plex/update", "POST");
-      task.steps[1].state = "complete";
-      task.details.push("Plex update transaction · completed");
-      task.steps[2].state = "complete";
-      task.details.push("Plex health verification · passed");
-      task.publish(100, "success", result.message);
-      setNotice(result.message);
-      updateSummary.reload();
-    } catch (caught) {
-      const running = task.steps.find((step) => step.state === "running");
-      if (running) running.state = "error";
-      task.details.push("Plex update transaction · failed or rolled back");
-      task.publish(
-        100,
-        "error",
-        "Plex was not confirmed healthy. Review the safe error above.",
-      );
       reportError(caught);
     } finally {
       setBusy("");
@@ -1026,9 +1014,24 @@ export function UpdatesPage({
     }
   }
 
+  const waiting = operations.batch?.waitingForJobs;
+  async function cancelWaiting(id: string) {
+    if (!(await confirm(t("Cancel the remaining updates? Active work will continue."), {
+      title: t("Cancel waiting"), confirmLabel: t("Cancel waiting"),
+    }))) return;
+    try {
+      const job = await api<QueueStatus>(`/updates/queue/${id}/cancel`, "POST");
+      commandGeneration.current += 1;
+      setOperations((current) => ({ ...current, batch: queueOperation(job) }));
+      setServerBusy(false);
+      setNotice(job.message || t("Waiting cancelled."));
+    } catch (caught) {
+      setError((caught as Error).message);
+    }
+  }
   const updating =
     operations.platform?.status === "running" ||
-    operations.batch?.status === "running";
+    (operations.batch?.status === "running" && !waiting);
   const restarting =
     updating &&
     Boolean(
@@ -1057,6 +1060,11 @@ export function UpdatesPage({
         </NotificationPopup>
       )}
       <UpdatesProgress operations={operations} />
+      {waiting && (
+        <div className="button-row">
+          <button onClick={() => void cancelWaiting(waiting.id)}>{t("Cancel waiting")}</button>
+        </div>
+      )}
       <section className="updates-actions" aria-label={t("Update all")}>
         <div className="update-policy-heading">
           <div className="button-row">
@@ -1071,7 +1079,7 @@ export function UpdatesPage({
                 <Download size={16} aria-hidden="true" />
               )}
               {operations.batch?.status === "running"
-                ? t("Updating all…")
+                ? waiting ? t("Waiting for jobs…") : t("Updating all…")
                 : t("Update all")}
             </button>
             <button
@@ -1479,7 +1487,7 @@ export function UpdatesPage({
                             !version?.available ||
                             !plexUpdateReady(plexChecks[app.id])
                           }
-                          onClick={() => void updatePlex(app.id)}
+                          onClick={() => void installManaged(app)}
                         >
                           {busy === `update:${app.id}`
                             ? t("Updating…")

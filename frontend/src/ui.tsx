@@ -332,6 +332,7 @@ export function Shell({
     });
     source.addEventListener("app.health.changed", appHealth.changed);
     source.addEventListener("updates.changed", () => reloadUpdateSummary());
+    source.addEventListener("vpn.torrent_connection", () => setRevision((n) => n + 1));
     for (const event of [
       "integration.updated",
       "integration.configured",
@@ -1134,7 +1135,7 @@ function ActivityPage({ revision }: { revision: number }) {
         <Loading />
       ) : (
         <div className="table-wrap">
-          <table>
+          <table className="activity-timeline">
             <thead>
               <tr>
                 <th>{t("Time")}</th>
@@ -1152,8 +1153,20 @@ function ActivityPage({ revision }: { revision: number }) {
                     </time>
                   </td>
                   <td>
-                    <strong>{item.event}</strong>
+                    <strong>{item.incident ? t("VPN connection for torrents") : item.event}</strong>
                     <small>{translateText(item.message)}</small>
+                    {item.incident && (
+                      <>
+                        <small>{t("Affected apps: {apps}", { apps: item.incident.apps.join(", ") })}</small>
+                        <small>
+                          {t("Interrupted {time}", { time: new Date(item.incident.startedAt).toLocaleString(getLocale()) })}
+                          {item.incident.resolvedAt && " · " + t(
+                            item.incident.state === "disabled" ? "Disconnected {time}" : "Verified again {time}",
+                            { time: new Date(item.incident.resolvedAt).toLocaleString(getLocale()) },
+                          )}
+                        </small>
+                      </>
+                    )}
                   </td>
                   <td className="source-cell">{item.source}</td>
                   <td>

@@ -29,6 +29,7 @@ from mediahub.apps.plex import (
     PlexLibraryCreate,
     PlexLibraryEdit,
     PlexLibraryRemove,
+    PlexUpdateApproval,
 )
 from mediahub.apps.seedbox import SeedboxInstallation
 from mediahub.apps.seedbox_daily import AddTorrent, TorrentAction, TorrentRetention, VPNLocation
@@ -677,8 +678,8 @@ def create_agent(config: AgentConfig | None = None):
         return await plex.update_check()
 
     @app.post("/v1/plex/update", dependencies=[Depends(secure_workflow)], status_code=202)
-    async def plex_update():
-        return await plex_runtime.update()
+    async def plex_update(approval: PlexUpdateApproval | None = None):
+        return await plex_runtime.update(approval.expectedDigest if approval else None)
 
     @app.post("/v1/plex/rollback", dependencies=[Depends(secure_workflow)])
     async def plex_rollback():

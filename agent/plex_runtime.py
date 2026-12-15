@@ -14,6 +14,7 @@ import tarfile
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 from mediahub.apps.plex import PlexInstallRequest
@@ -1244,7 +1245,7 @@ class PlexRuntime:
                 ),
             }
 
-    async def update(self):
+    async def update(self, expected_digest=None):
         if (self.update_task and not self.update_task.done()) or (
             self.account_task and not self.account_task.done()
         ):
@@ -1256,7 +1257,12 @@ class PlexRuntime:
             self.account_task and not self.account_task.done()
         ):
             raise DomainError("plex_busy", "Another Plex operation is running", 409)
-        self.operation = {"state": "running", "message": "Checking the image publisher"}
+        self.expected_digest = expected_digest
+        self.operation = {
+            "state": "running",
+            "message": "Checking the image publisher",
+            "operationId": uuid4().hex,
+        }
         self.update_task = asyncio.create_task(self._update())
         return self.operation
 
@@ -1352,6 +1358,7 @@ class PlexRuntime:
     @storage_operation
     async def _update(self):
         async with self.control.lock:
+            identity = {k: self.operation[k] for k in ("operationId",) if k in self.operation}
             stopped = False
             quiesced = False
             try:
@@ -1363,15 +1370,45 @@ class PlexRuntime:
                     )
                 image = await self.pull_image()
                 if image["Id"] == policy.imageId:
-                    self.operation = {"state": "succeeded", "message": "Plex is already up to date"}
+                    self.operation = {
+                        **identity,
+                        "state": "succeeded",
+                        "message": "Plex is already up to date",
+                    }
                     return
                 digest = next(
                     d
                     for d in image.get("RepoDigests", [])
                     if d.startswith("lscr.io/linuxserver/plex@sha256:")
                 )
+                expected = getattr(self, "expected_digest", None)
+                if expected and digest != "lscr.io/linuxserver/plex@" + expected:
+                    self.operation = {
+                        **identity,
+                        "state": "failed",
+                        "message": "The selected release changed while waiting. Review it again",
+                    }
+                    return
+                # A film may have started during the publisher transfer.
+                # Yield before changing intent or taking a snapshot. Core owns
+                # the durable wait and can retry the same approval later.
+                if before["State"]["Running"]:
+                    sessions = await self.control.plex_get(policy, "/status/sessions")
+                    count = int(sessions.get("size", "-1"))
+                    if count < 0:
+                        raise ValueError("Playback count unavailable")
+                    if count:
+                        self.operation = {
+                            **identity,
+                            "state": "deferred",
+                            "reason": "active_playback",
+                            "activeStreams": count,
+                            "message": "Plex is waiting for playback to finish",
+                        }
+                        return
                 plan = read_json(self.state_dir / "plex-plan.json")
                 self.operation = {
+                    **identity,
                     "state": "running",
                     "message": "Saving Plex configuration for rollback",
                 }
@@ -1424,7 +1461,11 @@ class PlexRuntime:
                     },
                 )
                 self.control.save_intent(policy, False)
-                self.operation = {"state": "running", "message": "Starting the new Plex version"}
+                self.operation = {
+                    **identity,
+                    "state": "running",
+                    "message": "Starting the new Plex version",
+                }
                 await self.request(
                     "POST",
                     "/containers/create?name=" + policy.container,
@@ -1452,6 +1493,7 @@ class PlexRuntime:
                     await self.request("POST", f"/containers/{policy.container}/stop?t=30")
                 self.control.record("updated")
                 self.operation = {
+                    **identity,
                     "state": "succeeded",
                     "message": "Plex updated; configuration rollback snapshot retained",
                 }
@@ -1465,6 +1507,7 @@ class PlexRuntime:
                         if stopped:
                             await self.request("POST", f"/containers/{policy.container}/stop?t=30")
                 self.operation = {
+                    **identity,
                     "state": "failed",
                     "message": "Plex update failed. Media preserved; inspect rollback status before restarting.",
                 }

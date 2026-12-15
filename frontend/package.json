@@ -1,6 +1,6 @@
 {
   "name": "@mediahub/frontend",
-  "version": "0.6.105",
+  "version": "0.6.106",
   "private": true,
   "type": "module",
   "scripts": {

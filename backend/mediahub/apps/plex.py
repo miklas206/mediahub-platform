@@ -7,6 +7,11 @@ from pydantic import Field, SecretStr, model_validator
 from mediahub.contracts import StrictModel
 
 
+class PlexUpdateApproval(StrictModel):
+    # Only a comparison against the trusted publisher image. Never a pull URL.
+    expectedDigest: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
+
+
 class PlexInstallation(StrictModel):
     hostId: str = Field(default="local", min_length=1, max_length=80)
     installationId: str = Field(default="plex-main", pattern=r"^[a-z][a-z0-9-]{2,40}$")

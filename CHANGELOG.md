@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.106
+
+- Persist active-job counts for approved updates and check again before installation. Keep one server queue across closed tabs and restarts.
+- Show a VPN interruption, affected apps and verified recovery as one activity. Include MediaSeed 0.1.50 and MediaVPN 0.2.41.
+
 ## 0.6.105
 
 - Restore the filtered app grid, scroll position and keyboard focus after navigation and same-account sign-in.

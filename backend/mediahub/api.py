@@ -547,6 +547,13 @@ async def start_update_queue(body: StartUpdateQueue, request: Request, user=Depe
     return result(await services(request).update_queue.start(body.ids, body.requestId))
 
 
+@router.post("/updates/queue/{request_id}/cancel")
+async def cancel_waiting_updates(request_id: UUID, request: Request, user=Depends(administrator)):
+    if request.url.scheme != "https":
+        raise DomainError("https_required", "Use HTTPS to change an update queue", 403)
+    return result(await services(request).update_queue.cancel_waiting(request_id))
+
+
 @router.get("/updates/queue")
 async def update_queue_status(request: Request, user=Depends(authenticated)):
     return result(services(request).update_queue.status())

@@ -720,3 +720,46 @@ def test_image_id_after_storage_change_recovers_only_exact_owned_publisher(tmp_p
     assert result["supported"] is owned
     assert result["updateAvailable"] is False
     assert all(call.args[0] == "GET" for call in runtime.request.call_args_list)
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_mid_pull_playback_or_changed_release_never_quiesces_plex(tmp_path, changed):
+    from unittest.mock import AsyncMock, Mock
+
+    policy = SimpleNamespace(imageId="sha256:" + "a" * 64)
+    control = SimpleNamespace(
+        policy=lambda: policy,
+        lock=asyncio.Lock(),
+        inspect=AsyncMock(return_value={"State": {"Running": True}}),
+        storage_verified=AsyncMock(return_value=True),
+        save_intent=Mock(),
+        record=Mock(),
+        plex_get=AsyncMock(return_value={"size": "2"}),
+    )
+    runtime = PlexRuntime(control, None, tmp_path)
+    digest = "sha256:" + "b" * 64
+    runtime.pull_image = AsyncMock(
+        return_value={
+            "Id": "sha256:" + "c" * 64,
+            "RepoDigests": ["lscr.io/linuxserver/plex@" + digest],
+        }
+    )
+    runtime.stop = AsyncMock()
+    runtime.snapshot_appdata = AsyncMock()
+
+    async def scenario():
+        reply = await runtime.update("sha256:" + "d" * 64 if changed else digest)
+        await runtime.update_task
+        assert runtime.operation["operationId"] == reply["operationId"]
+        if changed:
+            assert runtime.operation["state"] == "failed"
+            assert "release changed" in runtime.operation["message"]
+        else:
+            assert (
+                runtime.operation["state"] == "deferred" and runtime.operation["activeStreams"] == 2
+            )
+        control.save_intent.assert_not_called()
+        runtime.stop.assert_not_awaited()
+        runtime.snapshot_appdata.assert_not_awaited()
+
+    asyncio.run(scenario())

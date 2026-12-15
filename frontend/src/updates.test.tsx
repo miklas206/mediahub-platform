@@ -115,6 +115,19 @@ describe("Updates first render", () => {
 
 
 describe("Update queue identity", () => {
+  it("explains active jobs and preserves the approval after a refresh", () => {
+    const pending = { state: "waiting_idle", name: "MediaSeed", waitingSince: 1797292800 };
+    const job = { operationId: "approval", state: "running", logs: [], items: [
+      { ...pending, blockers: { conversions: 2, uploads: 1 } },
+    ] };
+    const current = queueOperation(job);
+    expect(current.message).toBe("MediaSeed is waiting for 2 conversions, 1 upload");
+    expect(current.steps[0].state).toBe("running");
+    expect(current.waitingForJobs?.explanation).toContain("Installation starts automatically");
+    expect(queueOperation({ ...job, items: [{ ...pending, blockers: { unavailable: 1 } }] }).message)
+      .toContain("verified count");
+    expect(queueOperation({ ...job, state: "failed", message: "Failed" }).message).toBe("Failed");
+  });
   it("labels an old queue separately from a newer Core failure", () => {
     const job = { state: "succeeded", logs: [], items: [
       { name: "Core", kind: "core", state: "complete", operationId: "older" },

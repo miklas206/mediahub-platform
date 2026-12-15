@@ -1098,7 +1098,7 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
               "Restore the previous Plex version and database? Media files are not changed.",
             )
           : t(
-              "Update Plex? Active playback will stop. A configuration rollback snapshot is saved first.",
+              "Update Plex after playback finishes? The server saves a rollback snapshot before installation.",
             ),
         { title: "Confirm Plex update" },
       ))
@@ -1107,11 +1107,20 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
     setBusy(true);
     setActionError("");
     try {
-      const response = await api<{ message: string }>(
-        rollback ? "/plex/rollback" : "/plex/update",
-        "POST",
-      );
-      setUpdateResult(response.message);
+      if (rollback) {
+        const response = await api<{ message: string }>("/plex/rollback", "POST");
+        setUpdateResult(response.message);
+      } else {
+        const checked = await api<{ updateAvailable: boolean; message?: string; reason?: string }>(
+          `/apps/${appId}/update-check`, "POST",
+        );
+        if (!checked.updateAvailable) {
+          setUpdateResult(checked.reason || checked.message || t("No updates available"));
+          return;
+        }
+        await api("/updates/queue", "POST", { requestId: crypto.randomUUID(), ids: [appId] });
+        setUpdateResult(t("Plex is queued. Follow progress under Settings → Updates."));
+      }
       reload();
     } catch (e) {
       setActionError((e as Error).message);
