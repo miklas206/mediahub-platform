@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.111
+
+- MediaSeed 0.1.55 can scan existing libraries, report measured bitrates, skip shows and queue verified copies without replacing source files.
+- Normalize the library provider selection in the agent for the source formatting check.
+
 ## 0.6.110
 
 - Verify shared MediaSeed and MediaUpload destinations against installed Plex and Jellyfin libraries, with a receipt for the exact saved video and scan-only retries.

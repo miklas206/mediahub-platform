@@ -610,7 +610,9 @@ def create_agent(config: AgentConfig | None = None):
     async def publish_to_library(body: AgentLibraryRequest):
         from agent.library import JellyfinIndex, PlexIndex, execute
 
-        index = PlexIndex(plex_runtime) if body.provider == "plex" else JellyfinIndex(container_apps)
+        index = (
+            PlexIndex(plex_runtime) if body.provider == "plex" else JellyfinIndex(container_apps)
+        )
         return await execute(index, body)
 
     @app.get("/v1/library/key", dependencies=[Depends(secure_workflow)])
