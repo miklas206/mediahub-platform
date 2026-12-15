@@ -1042,3 +1042,9 @@ th[aria-sort] .torrent-column-sort {
   gap: 0.35rem 0.75rem;
   margin: 0.5rem 0;
 }
+
+.plex-gpu-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.plex-gpu-overview dd, .gpu-compatibility { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .plex-gpu-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

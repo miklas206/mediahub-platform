@@ -239,9 +239,15 @@ async def apps(
     request: Request,
     include_health: Annotated[bool, Query()] = True,
     user=Depends(authenticated),
+    only: Annotated[str | None, Query(min_length=1, max_length=150)] = None,
 ):
     svc = services(request)
+    if only is not None and user["role"] != "administrator":
+        raise DomainError("forbidden", "Administrator access required.", 403)
     listing = [app for app in svc.apps.list() if app["packageId"] != "org.mediahub.cloudflared"]
+    registered = {app["packageId"] for app in listing}
+    if only is not None:
+        listing = [app for app in listing if app["id"] == only]
     from mediahub.app_settings import saved_address
 
     listing = [
@@ -253,13 +259,14 @@ async def apps(
         for app in listing
     ]
     registered_apps = listing
-    registered = {app["packageId"] for app in listing}
     listing = [
         {**app, "ssoSupported": app["packageId"] in svc.config.sso_app_urls} for app in listing
     ]
     for package_id, origin in svc.config.sso_app_urls.items():
         from mediahub.managed_apps import unavailable
 
+        if only is not None and package_id != only:
+            continue
         if unavailable(svc, package_id):
             continue
         origin = saved_address(svc, package_id) or origin
@@ -294,7 +301,7 @@ async def apps(
                     "checks": [],
                 }
             listing.append(connected)
-    if "org.mediahub.fjordhub" not in registered:
+    if "org.mediahub.fjordhub" not in registered and only in (None, "org.mediahub.fjordhub"):
         from sqlalchemy import select
 
         from mediahub.db import ExternalIntegration
@@ -319,6 +326,11 @@ async def apps(
                         "localUrl": integration.base_url,
                         "externalUrl": saved_address(svc, "org.mediahub.fjordhub"),
                         "detailPath": f"/integrations/{integration.id}",
+                        **(
+                            {"observedAt": snapshot["checked_at"]}
+                            if type(snapshot.get("checked_at")) is int
+                            else {}
+                        ),
                         **(
                             {
                                 "health": {
@@ -523,6 +535,21 @@ async def update_summary(request: Request, user=Depends(authenticated)):
 @router.get("/maintenance")
 async def maintenance_status(request: Request, user=Depends(administrator)):
     return result(services(request).platform_update.maintenance_status())
+
+
+class CleanupApproval(StrictModel):
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    checkedAt: int = Field(strict=True, ge=1)
+    confirm: bool = Field(strict=True)
+
+
+@router.post("/maintenance/cleanup", status_code=202)
+async def approve_cleaning(request: Request, body: CleanupApproval, user=Depends(administrator)):
+    if not body.confirm:
+        raise DomainError("maintenance_confirmation", "Confirm the reviewed cleanup first.", 409)
+    return result(
+        services(request).platform_update.start_maintenance(body.revision, body.checkedAt)
+    )
 
 
 @router.post("/maintenance", status_code=202)

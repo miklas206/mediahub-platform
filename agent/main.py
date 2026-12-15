@@ -32,6 +32,7 @@ from mediahub.apps.plex import (
     PlexLibraryRemove,
     PlexUpdateApproval,
 )
+from mediahub.apps.plex_gpu_cleanup import AdapterVersions
 from mediahub.apps.seedbox import SeedboxInstallation
 from mediahub.apps.seedbox_daily import AddTorrent, TorrentAction, TorrentRetention, VPNLocation
 from mediahub.apps.seedbox_wizard import (
@@ -41,6 +42,7 @@ from mediahub.apps.seedbox_wizard import (
     WizardConfiguration,
     WizardExecute,
 )
+from mediahub.apps.storage_copy import StorageCopyCommand
 from mediahub.contracts import StrictModel
 from mediahub.errors import DomainError
 from mediahub.path_policy import DirectoryPolicy
@@ -379,6 +381,12 @@ def create_agent(config: AgentConfig | None = None):
     async def plex_gpu_status():
         return await plex_gpu.status()
 
+    @app.post("/v1/plex-gpu/versions", dependencies=[Depends(secure_workflow)])
+    async def plex_gpu_versions(body: AdapterVersions):
+        from agent.plex_gpu_retention import manage
+
+        return await manage(plex_gpu, body)
+
     @app.get("/v1/plex-gpu/logs")
     async def plex_gpu_logs():
         return await plex_gpu.logs()
@@ -501,6 +509,18 @@ def create_agent(config: AgentConfig | None = None):
         async with lock:
             return await resources.change(package, body)
 
+    @app.get("/v1/container-apps/jellyfin/storage-copy", dependencies=[Depends(secure_workflow)])
+    async def storage_copy_status():
+        return await container_apps.storage_copy.status()
+
+    @app.post(
+        "/v1/container-apps/jellyfin/storage-copy",
+        dependencies=[Depends(secure_workflow)],
+        status_code=202,
+    )
+    async def storage_copy(body: StorageCopyCommand):
+        return await container_apps.storage_copy.submit(body)
+
     @app.get("/v1/container-apps/{app_id}/install-options")
     async def container_options(app_id: str):
         return await container_apps.options(app_id)
@@ -605,6 +625,12 @@ def create_agent(config: AgentConfig | None = None):
         from agent.plex_account import queue
 
         return await queue(plex_runtime, body)
+
+    @app.post("/v1/library/inspection/{provider}", dependencies=[Depends(secure_workflow)])
+    async def library_inspection(provider: Literal["plex", "jellyfin"]):
+        from agent.library_inspection import inspect_library
+
+        return await inspect_library(provider, plex_runtime, container_apps)
 
     @app.post("/v1/library", dependencies=[Depends(secure_workflow)])
     async def publish_to_library(body: AgentLibraryRequest):

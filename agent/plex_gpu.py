@@ -160,6 +160,19 @@ class PlexGPU:
         if type(buffer_seconds) not in (int, float) or not 0 <= buffer_seconds <= 86400:
             buffer_seconds = None
         playback_available = observed.get("playbackAvailable")
+        result = observed.get("lastTest")
+        when = (
+            result.get("at")
+            if isinstance(result, dict) and result.get("codec") == "h264_nvenc"
+            else None
+        )
+        if type(when) is not int or not 1 <= when <= time.time() + 30:
+            when = None
+
+        def driver(value):
+            if isinstance(value, str) and re.fullmatch(r"[0-9.]{3,48}", value):
+                return value
+            return None
 
         linked = observed.get("adapterInstalled") is True
         healthy = running and bool(gpu) and linked
@@ -196,6 +209,9 @@ class PlexGPU:
             "checks": checks,
             "gpu": {
                 "name": str(gpu.get("name", ""))[:120],
+                "driver": driver(gpu.get("driver")),
+                "lastTestAt": when,
+                "testDriver": driver(result.get("driver")) if when else None,
                 "linked": linked,
                 "encoderPercent": number("encoder", 100),
                 "memoryUsedMiB": number("memoryUsed", 1048576),

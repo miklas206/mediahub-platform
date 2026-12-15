@@ -134,6 +134,7 @@ class JellyfinIndex:
         if not inspected:
             return "missing"
         self.apps.verify(inspected, record)
+        self.inspected = inspected
         if not inspected["State"].get("Running"):
             return "stopped"
         policy = self.apps.policy()

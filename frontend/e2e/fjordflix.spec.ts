@@ -1,3 +1,4 @@
+import { prepareCompatibilityPages } from "./compatibility-page";
 import { expect, test } from "@playwright/test";
 
 for (const width of [1440, 390]) {
@@ -128,7 +129,7 @@ for (const width of [1440, 390]) {
         json: { data, error: null, metadata: { version: "fixture" } },
       });
     });
-    await page.goto("/integrations");
+    await page.goto("/integrations/hub");
     await expect(
       page.getByRole("heading", { name: "Recently added · last 10" }),
     ).toBeVisible();
@@ -181,7 +182,8 @@ for (const width of [1440, 390]) {
       page.getByRole("heading", { name: "FjordFlix", exact: true }),
     ).toHaveCount(0);
     phase = "good";
-    await page.goto("/");
+    await prepareCompatibilityPages(page);
+    await page.goto("/__qa-components?view=integrationDashboard");
     const card = page.locator(".fjordflix-service-tile");
     await expect(card).toHaveCount(1);
     await expect(card.getByText("12", { exact: true })).toBeVisible();

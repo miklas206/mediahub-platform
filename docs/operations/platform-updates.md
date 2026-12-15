@@ -253,9 +253,19 @@ first installs it still stops the previous version using its previous behavior.
 
 ## Manual maintenance
 
-Settings → Maintenance → **Run maintenance** performs health checks and requests
-host-side cleanup. It runs independently of the browser and reports recovered
-system disk space. Updates and maintenance cannot run concurrently.
+Settings → Healthcheck groups findings by app and location. **Refresh health
+checks** requests fresh measurements. **Check again** on a finding requests only
+that app, folder or failed service. The page retains results across navigation in
+the current authenticated workspace.
+
+**Preview cleanup** sends a read-only request to the host. Review the image tag,
+exact ID, source fingerprint and any running, stopped or rollback references.
+The preview also counts known staging files older than one day and complete APT
+archives. A separate confirmation starts cleanup on the host. The host checks a
+digest of its own inventory again. Changed references and reviews older than ten
+minutes require a fresh preview. A review does not grant permission to supply
+paths, Docker parameters or image names. Cleanup reports the measured change in
+free system space. Updates and maintenance cannot run concurrently.
 
 Cleanup removes only known update archive/manifest files in old staging folders,
 unused MediaHub source images, and obsolete owned VPN helper images. Every running
@@ -266,10 +276,9 @@ tags, unknown ownership and installations without a current helper-image registr
 are preserved. The planner rechecks ownership and all references immediately before
 deleting an immutable image ID without `--force`.
 
-On an explicit cleanup request, it also removes unused Docker build cache and
-completed `.deb` files in `/var/cache/apt/archives` under the APT archive lock.
-Active builds and partial package downloads are preserved. Future builds may take
-longer because cached layers must be rebuilt. No packages are uninstalled.
+Approved cleaning also removes the reviewed, complete .deb files in
+/var/cache/apt/archives under the APT archive lock. Partial downloads and the
+shared Docker builder cache are preserved. No packages are uninstalled.
 It never prunes images indiscriminately, volumes or containers, scans media folders,
 or deletes app data, configuration, rollback backups or unknown files. Failed recovery
 directories remain available for investigation. The maintenance result includes
@@ -284,9 +293,10 @@ sudo python3 /opt/mediahub/platform_update_host.py --root /opt/mediahub --cleanu
 
 The automatic app-preparation helper refreshes this host script from the immutable
 installed Core image. Healthcheck cleanup remains unavailable until the host reports
-both the `ownedHelperCleanup` and `cacheCleanup` capabilities. Preparation also
-adds a narrow systemd write allowance for the package archive directory, preserving
-other unit overrides and repository trust. Older helpers cannot advertise the new
+the `ownedHelperCleanup`, `cacheCleanup` and `maintenanceReview` capabilities. Host installation adds a narrow systemd write allowance for the package archive
+directory. Subsequent in-container preparation preserves this allowance and
+records the new review protocol after replacing the helper. It cannot grant
+additional host access. Older helpers cannot advertise the new
 cleanup behavior before these prerequisites are installed. If preparation fails, retry it from Updates. For explicit
 administrator recovery, the equivalent reviewed-checkout command is:
 
@@ -314,3 +324,39 @@ Existing guests must be expanded in Proxmox; installing code does not resize the
 This implementation has automated source/staging/transaction tests. Running those
 tests is not evidence of a real Docker build, deployment or rollback on a server;
 record those separately when the migration is actually executed.
+
+## Signed catalog for optional packages
+
+Administrators can open **Settings → Updates → Signed app catalog** or open an
+individual package. This covers MediaUpload, Video Downloader and Plex GPU
+Transcoder. MediaSeed and MediaVPN keep their own release checks. Opening the
+home screen does not contact the public catalog.
+
+Core includes a signed initial catalog and a pinned Ed25519 public key. Preparing
+or upgrading the host installs the fetcher, host installer, reviewed minimum
+versions and the `signedAppCatalog` capability. A host without this capability
+can display the catalog. Finish host preparation before installing packages.
+
+Core reads the public [versioned catalog](https://github.com/miklas206/mediahub-app-releases/blob/main/catalog-v1.json)
+without sending account credentials or the list of installed apps. It verifies
+the signature, monotonically increasing revision, publication time and package
+identity. A repeat of the same revision must be identical. A changed package
+needs a new version. Core checks the minimum Hub and installer versions and
+refuses to downgrade an installed package.
+
+A successful check stores the signed document and its verification time in
+`package-catalog-cache.json` in the private Core data directory. Core verifies
+the signature again on restart. The bundled copy shows its publication date
+until a successful network check. A lost connection, failed cache write or
+rejected release leaves the last trusted version visible for reference. Press
+**Refresh catalog** after reconnecting. If verification keeps failing, check
+the clock, outbound HTTPS to GitHub and available space in the Core data
+directory. A new signing key requires a trusted MediaHub update.
+
+A successful online check is reused for up to 15 minutes while browsing. An
+installation always requires a fresh check. The confirmation shows the version
+and revision. Core checks the SHA-256 digest of the reviewed catalog before
+queueing. The host independently downloads and verifies that catalog, the
+individual signed release manifest and the archive checksum. If any identity
+changed, review the new release and confirm again. No additional GitHub token,
+signing secret or manual cache setup is required.

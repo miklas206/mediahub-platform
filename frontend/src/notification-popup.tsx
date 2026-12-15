@@ -5,7 +5,7 @@ import { notificationSeason, NotificationSeasonArt, nextNotificationAnimal, type
 import "./notification-popup.css";
 
 type Tone = "danger" | "warning" | "info" | "success";
-type Notification = { id: string; message: ReactNode; tone: Tone };
+type Notification = { id: string; message: ReactNode; tone: Tone; replaceKey?: string };
 const NotificationContext = createContext<(notification: Notification) => void>(() => {});
 
 function messageText(message: ReactNode): string {
@@ -58,7 +58,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [duckRun]);
   const push = useCallback((notification: Notification) => {
-    setNotifications((current) => [notification, ...current.filter((item) => item.id !== notification.id)].slice(0, 4));
+    setNotifications((current) => [notification, ...current.filter((item) => item.id !== notification.id && (!notification.replaceKey || item.replaceKey !== notification.replaceKey))].slice(0, 4));
   }, []);
   const dismiss = useCallback((id: string) => {
     setNotifications((current) => current.filter((item) => item.id !== id));
@@ -78,14 +78,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function NotificationPopup({ children, tone = "info" }: { children: ReactNode; tone?: Tone }) {
+export function NotificationPopup({ children, tone = "info", replaceKey }: { children: ReactNode; tone?: Tone; replaceKey?: string }) {
   const push = useContext(NotificationContext);
   const id = useId();
   const text = messageText(children);
   const content = useRef(children);
   content.current = children;
   useEffect(() => {
-    if (text.trim()) push({ id: `${id}:${text}:${tone}`, message: content.current, tone });
-  }, [id, text, tone, push]);
+    if (text.trim()) push({ id: `${id}:${text}:${tone}`, message: content.current, tone, replaceKey });
+  }, [id, text, tone, push, replaceKey]);
   return null;
 }

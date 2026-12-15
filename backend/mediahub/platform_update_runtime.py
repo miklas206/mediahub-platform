@@ -9,7 +9,7 @@ import shutil
 import stat
 import time
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -92,6 +92,39 @@ class SourceManifest(StrictModel):
         }:
             raise ValueError("Release policy is unsafe")
         return self
+
+
+class ReviewItem(StrictModel):
+    id: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
+    component: Literal["core", "agent", "vpn-relay", "vpn-gateway"]
+    sourceFingerprint: str = Field(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
+    tags: list[
+        Annotated[
+            str,
+            Field(
+                pattern=r"^mediahub-(?:(?:core|agent):source-[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{12}|(?:vpn-relay|web-gateway):(?:1|[a-f0-9]{16}))$",
+                max_length=128,
+            ),
+        ]
+    ] = Field(min_length=1, max_length=1)
+    references: list[
+        Annotated[
+            str,
+            Field(
+                pattern=r"^(?:no-ledger|compose|current|previous|rollback(?::[a-f0-9]{32}(?:-attempt-[0-9]{1,3})?)?|(?:running|paused|stopped|container):[a-f0-9]{12})$"
+            ),
+        ]
+    ] = Field(max_length=128)
+
+
+class MaintenanceReview(StrictModel):
+    checkedAt: int = Field(strict=True, ge=1)
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    images: list[ReviewItem] = Field(max_length=128)
+    hasHelperLedger: bool = Field(strict=True)
+    stagingCount: int = Field(strict=True, ge=0)
+    packageCount: int = Field(strict=True, ge=0)
+    cacheBytes: int = Field(strict=True, ge=0)
 
 
 class PlatformUpdateRuntime:
@@ -435,20 +468,56 @@ class PlatformUpdateRuntime:
             temporary.unlink(missing_ok=True)
             raise
 
+    @staticmethod
+    def _submit_request(temporary, destination):
+        # The same spool accepts app installs, storage setup and platform updates.
+        # Publish one complete request, without overwriting a concurrent submission.
+        try:
+            os.link(temporary, destination)
+        except FileExistsError:
+            raise DomainError(
+                "platform_update_busy", "Host updater already has a request", 409
+            ) from None
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    @staticmethod
+    def _queued_maintenance(request):
+        return {
+            "state": "queued",
+            "operationId": request["operationId"],
+            "kind": "cleanup" if request["action"] == "maintenance" else "preview",
+            "message": "Waiting for the host to run maintenance.",
+        }
+
     def maintenance_status(self):
         if not all(
             self._host_capability(key)
-            for key in ("maintenance", "ownedHelperCleanup", "cacheCleanup")
+            for key in ("maintenance", "ownedHelperCleanup", "cacheCleanup", "maintenanceReview")
         ):
             return {
                 "state": "unavailable",
                 "message": MAINTENANCE_UNAVAILABLE,
             }
+        # Only the host writes operation results. Until it accepts the request,
+        # show its pending state without replacing a previous review or a newer result.
+        pending = self.root / "request.json"
+        try:
+            if not pending.is_symlink() and pending.is_file() and pending.stat().st_size <= 1024:
+                request = json.loads(pending.read_text())
+                if (
+                    isinstance(request, dict)
+                    and request.get("action") in ("maintenance-preview", "maintenance")
+                    and re.fullmatch(r"[a-f0-9]{32}", str(request.get("operationId", "")))
+                ):
+                    return self._queued_maintenance(request)
+        except (OSError, ValueError):
+            pass
         path = self.root / "maintenance-status.json"
         if not path.exists():
             return {"state": "idle", "message": "Ready for maintenance."}
         try:
-            if path.is_symlink() or path.stat().st_size > 65536:
+            if path.is_symlink() or path.stat().st_size > 262144:
                 raise ValueError()
             value = json.loads(path.read_text())
             report = {
@@ -463,6 +532,10 @@ class PlatformUpdateRuntime:
             for key in ["freeBytesBefore", "freeBytesChange"]:
                 if type(value.get(key)) is int:
                     report[key] = value[key]
+            if value.get("kind") in ("preview", "cleanup"):
+                report["kind"] = value["kind"]
+            if report["state"] == "review":
+                report["review"] = MaintenanceReview.model_validate(value["review"]).model_dump()
             cleanup = value.get("helperCleanup")
             if isinstance(cleanup, dict):
                 planned = cleanup.get("planned", [])
@@ -489,10 +562,10 @@ class PlatformUpdateRuntime:
         except (OSError, ValueError, KeyError, TypeError):
             return {"state": "invalid", "message": "Maintenance status could not be read."}
 
-    def start_maintenance(self):
+    def start_maintenance(self, revision=None, checked_at=None):
         if not all(
             self._host_capability(key)
-            for key in ("maintenance", "ownedHelperCleanup", "cacheCleanup")
+            for key in ("maintenance", "ownedHelperCleanup", "cacheCleanup", "maintenanceReview")
         ):
             raise DomainError("maintenance_unavailable", MAINTENANCE_UNAVAILABLE, 409)
         if (
@@ -505,19 +578,35 @@ class PlatformUpdateRuntime:
                 "maintenance_busy", "An update or maintenance operation is already running.", 409
             )
         operation = uuid.uuid4().hex
+        request = {"action": "maintenance-preview", "operationId": operation}
+        if revision is not None:
+            current = self.maintenance_status()
+            review = current.get("review", {})
+            if (
+                current.get("state") != "review"
+                or review.get("revision") != revision
+                or type(checked_at) is not int
+                or review.get("checkedAt") != checked_at
+                or not 0 <= time.time() - checked_at <= 600
+            ):
+                raise DomainError(
+                    "maintenance_expired", "Cleanup review expired. Preview it again.", 409
+                )
+            if (
+                not review["stagingCount"]
+                and not review["packageCount"]
+                and all(item["references"] for item in review["images"])
+            ):
+                raise DomainError("maintenance_empty", "Nothing is eligible for cleanup.", 409)
+            request.update(action="maintenance", revision=revision, checkedAt=checked_at)
         temporary = self.root / (".maintenance-" + operation)
-        temporary.write_text(json.dumps({"action": "maintenance", "operationId": operation}))
-        temporary.chmod(0o600)
-        status = {
-            "state": "queued",
-            "operationId": operation,
-            "message": "Waiting for the host to run maintenance.",
-        }
-        status_tmp = self.root / (".maintenance-status-" + operation)
-        status_tmp.write_text(json.dumps(status))
-        os.replace(status_tmp, self.root / "maintenance-status.json")
-        os.replace(temporary, self.root / "request.json")
-        return status
+        fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as stream:
+            json.dump(request, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        self._submit_request(temporary, self.root / "request.json")
+        return self._queued_maintenance(request)
 
     async def install(self, release):
         root = self._available_root()
@@ -737,7 +826,7 @@ class PlatformUpdateRuntime:
                 target,
                 steps,
             )
-            os.replace(temporary, request_path)
+            self._submit_request(temporary, request_path)
         except Exception as error:
             shutil.rmtree(stage, ignore_errors=True)
             if isinstance(error, DomainError):

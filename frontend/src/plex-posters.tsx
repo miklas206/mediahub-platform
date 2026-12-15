@@ -113,7 +113,7 @@ export function PlexPosters({ appId }: { appId: string }) {
                 : data?.supported === false
                   ? "Update the Plex Agent to show covers"
                   : data
-                    ? "No recent media"
+                    ? "No recent items. Check folder access in Plex settings and run the first library scan in Plex."
                     : "Loading covers…",
             )}
           </span>

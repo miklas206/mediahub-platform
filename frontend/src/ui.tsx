@@ -5,6 +5,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useState,
   type FormEvent,
   type ReactNode,
@@ -15,7 +16,9 @@ const ReferenceOverview = lazy(() => import("./reference-overview").then(module 
 import { serviceSnapshots } from "./service-snapshots";
 import { NotificationPopup } from "./notification-popup";
 import { fjordHubLink } from "./fjordhub-token-guide";
-import { canRunMaintenance, cleanupSpaceMessage, installedAppsHealth, type MaintenanceState } from "./maintenance-health";
+import { installedAppsHealth, type MaintenanceState } from "./maintenance-health";
+import { HealthReport, HealthSession, useHealthChecks } from "./health-report";
+import { CleanupReview } from "./maintenance-review";
 import { getLocale, translateText, t } from "./i18n";
 
 import { LanguageSettings } from "./language-settings";
@@ -89,11 +92,6 @@ import {
   type Integration,
 } from "./integrations";
 const HostsPage = lazy(() => import("./hosts").then(m => ({ default: m.HostsPage })));
-import {
-  OperationProgress,
-  type OperationState,
-  type OperationStep,
-} from "./operation-progress";
 const SettingsExtensions = lazy(() => import("./phase2").then(m => ({ default: m.SettingsExtensions })));
 import type {
   Activity,
@@ -106,7 +104,6 @@ import type {
   Storage,
   User,
 } from "./contracts";
-import type { AgentStatus } from "./phase2-types";
 
 import { useData } from "./use-data";
 import { batchAppHealthRefresh, trackLiveConnection, type LiveConnectionState } from "./app-events";
@@ -294,6 +291,8 @@ export function Shell({
   useEffect(() => () => serviceSnapshots.clear(), []);
   useEffect(() => {
     setOpen(false);
+  }, [location]);
+  useLayoutEffect(() => {
     if (location.pathname !== "/") window.scrollTo({top: 0, behavior: "instant"});
   }, [location]);
   useEffect(() => {
@@ -707,12 +706,13 @@ export function Shell({
               )}
             </Notice>
           )}
+          <HealthSession key={user.id}>
+          <IntegrationProvider value={navigationIntegrationState}>
           <PageLayout
             customizable={false}
             key={`${user.id}:${location.pathname}:${runtimeLayoutSection(new URLSearchParams(location.search).get("section"), !!navigationApps?.some((app) => app.packageId === "org.mediahub.seedbox" && app.detailPath === location.pathname))}`}
             storageKey={`${user.id}:${location.pathname}:${runtimeLayoutSection(new URLSearchParams(location.search).get("section"), !!navigationApps?.some((app) => app.packageId === "org.mediahub.seedbox" && app.detailPath === location.pathname))}`}
           >
-            <IntegrationProvider value={navigationIntegrationState}>
               <Suspense fallback={<Loading />}>
                 <Routes>
                   <Route
@@ -728,7 +728,7 @@ export function Shell({
                     path="/apps/:appId/install"
                     element={<InstallationAlias apps={navigationApps} failed={!!navigationAppsError} />}
                   />
-                  <Route path="/apps/:appId" element={<AppRuntimePage apps={navigationApps} appsError={navigationAppsError} />} />
+                  <Route path="/apps/:appId" element={<AppRuntimePage administrator={user.role === "administrator"} apps={navigationApps} appsError={navigationAppsError} />} />
                   <Route
                     path="/apps/windows-share"
                     element={<Navigate to="/" replace />}
@@ -743,21 +743,21 @@ export function Shell({
                   />
                   <Route
                     path="/store/fjordhub"
-                    element={<FjordHubStorePage />}
+                    element={user.role === "administrator" ? <FjordHubStorePage /> : <Navigate to="/integrations" replace />}
                   />
                   <Route
                     path="/store/fjordhub/uninstall"
                     element={<FjordHubUninstallPage />}
                   />
                   <Route path="/store" element={<Navigate to="/" replace />} />
-                  <Route path="/store/mediaupload" element={<PackageSetup app="mediaupload" />} />
-                  <Route path="/store/video-downloader" element={<PackageSetup app="video-downloader" />} />
+                  <Route path="/store/mediaupload" element={user.role === "administrator" ? <PackageSetup app="mediaupload" /> : <Navigate to="/" replace />} />
+                  <Route path="/store/video-downloader" element={user.role === "administrator" ? <PackageSetup app="video-downloader" /> : <Navigate to="/" replace />} />
                   <Route path="/store/mediavpn" element={<MediaVPNSetupPage />} />
                   <Route path="/store/mediaseed" element={<ManagedAppInstallPage kind="mediaseed" />} />
                   <Route path="/app-settings/:packageId" element={<AppSettingsPage />} />
                   <Route
                     path="/"
-                    element={<HubHome homeView={homeView} apps={navigationApps} appsError={navigationAppsError} integrations={navigationIntegrations} integrationsError={navigationIntegrationState.error} />}
+                    element={<HubHome administrator={user.role === "administrator"} homeView={homeView} apps={navigationApps} appsError={navigationAppsError} integrations={navigationIntegrations} integrationsError={navigationIntegrationState.error} />}
                   />
                   <Route path="/maintenance" element={<Navigate to="/settings?section=Healthcheck" replace />} />
                   <Route
@@ -805,12 +805,12 @@ export function Shell({
                           </LayoutGroup>
                         }
                         appearance={<><LanguageSettings /><AppearanceSettings compact /></>}
-                        maintenance={<MaintenancePage />}
+                        maintenance={<MaintenancePage advanced={advancedMode} />}
                         security={<SecuritySettings />}
                         sections={{
                           Activity: <ActivityPage revision={revision} />,
                           Logs: <Logs />,
-                          Updates: <UpdatesPage apps={navigationApps} appsError={navigationAppsError} />,
+                          Updates: <UpdatesPage administrator={user.role === "administrator"} apps={navigationApps} appsError={navigationAppsError} />,
                           Integrations: <IntegrationsPage administrator={user.role === "administrator"} username={user.username} />,
                           ...(user.role === "administrator" ? { Users: <UsersPage currentUserId={user.id} />, Storage: <StorageSettings /> } : {}),
                         }}
@@ -828,8 +828,9 @@ export function Shell({
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
-            </IntegrationProvider>
           </PageLayout>
+          </IntegrationProvider>
+          </HealthSession>
           <HubFooter version={metrics?.version} />
         </main>
       </div>
@@ -1585,233 +1586,29 @@ function SeedboxDeviceMaintenance({ appId }: { appId: string }) {
   );
 }
 
-function MaintenancePage() {
-  const cleanup = useData<{
-    state: string;
-    message: string;
-    reclaimedBytes?: number | null;
-  }>("/maintenance");
-  useEffect(() => {
-    const timer = window.setInterval(cleanup.poll, 5000);
-    return () => window.clearInterval(timer);
-  }, [cleanup.poll]);
-  const core = useData<{ status: string; version: string }>("/health");
-  const runtime = useData<AgentStatus>("/runtime");
-  const storage = useData<Storage[]>("/storage/locations");
-  const apps = useData<AppInfo[]>("/apps");
-  const [checking, setChecking] = useState(false);
-  const [cleanupNotice, setCleanupNotice] = useState<{ message: string; tone: "success" | "danger" }>();
-  const [operation, setOperation] = useState<OperationState>();
-  const [snapshot, setSnapshot] = useState<{
-    core?: { status: string; version: string };
-    runtime?: AgentStatus;
-    storage?: Storage[];
-    apps?: AppInfo[];
-  }>({});
-
-  const coreData = snapshot.core || core.data;
-  const runtimeData = snapshot.runtime || runtime.data;
-  const storageData = snapshot.storage || storage.data;
-  const appsData = snapshot.apps || apps.data;
-
-  const storageState: MaintenanceState = !storageData
-    ? "unknown"
-    : storageData.length > 0 &&
-        storageData.every((location) => location.exists && location.readable)
-      ? "healthy"
-      : "degraded";
-  const appHealth = installedAppsHealth(appsData);
-  const failure =
-    core.error || runtime.error || storage.error || apps.error || "";
-  const seedboxApp = appsData?.find(
-    (app) => app.packageId === "org.mediahub.seedbox",
-  );
-
-  const runCheck = async () => {
-    const steps: OperationStep[] = [
-      { label: "Check MediaHub Core", state: "pending" },
-      { label: "Check Agent runtime", state: "pending" },
-      { label: "Validate registered storage", state: "pending" },
-      { label: "Check installed apps", state: "pending" },
-      { label: "Clean unused system files", state: "pending" },
-    ];
-    const details: string[] = [];
-    let activeStep = 0;
-    const publish = (
-      progress: number,
-      status: OperationState["status"],
-      message: string,
-    ) =>
-      setOperation({
-        title: "Maintenance",
-        status,
-        progress,
-        message,
-        steps: steps.map((step) => ({ ...step })),
-        details: [...details],
-      });
-
-    setChecking(true);
-    steps[0].state = "running";
-    publish(5, "running", "Checking MediaHub Core…");
-    try {
-      const coreResult = await api<{ status: string; version: string }>(
-        "/health",
-      );
-      setSnapshot((current) => ({ ...current, core: coreResult }));
-      steps[0].state = coreResult.status === "healthy" ? "complete" : "error";
-      details.push(`GET /health · ${coreResult.status}`);
-
-      activeStep = 1;
-      steps[1].state = "running";
-      publish(30, "running", "Checking the local Agent connection…");
-      const runtimeResult = await api<AgentStatus>("/runtime");
-      setSnapshot((current) => ({ ...current, runtime: runtimeResult }));
-      steps[1].state = runtimeResult.connected ? "complete" : "error";
-      details.push(
-        `GET /runtime · ${runtimeResult.connected ? "connected" : "disconnected"}`,
-      );
-
-      activeStep = 2;
-      steps[2].state = "running";
-      publish(55, "running", "Validating MediaHub storage locations…");
-      const storageResult = await api<Storage[]>("/storage/locations");
-      setSnapshot((current) => ({ ...current, storage: storageResult }));
-      const availableStorage = storageResult.filter(
-        (item) => item.exists && item.readable,
-      ).length;
-      steps[2].state =
-        storageResult.length > 0 && availableStorage === storageResult.length
-          ? "complete"
-          : "error";
-      details.push(
-        `GET /storage/locations · ${availableStorage}/${storageResult.length} available`,
-      );
-
-      activeStep = 3;
-      steps[3].state = "running";
-      publish(80, "running", "Checking installed app health…");
-      const appResult = await api<AppInfo[]>("/apps");
-      setSnapshot((current) => ({ ...current, apps: appResult }));
-      const unhealthyApps = appResult.filter(
-        (app) => app.health.status !== "healthy",
-      ).length;
-      steps[3].state = unhealthyApps === 0 ? "complete" : "error";
-      details.push(
-        `GET /apps · ${appResult.length - unhealthyApps}/${appResult.length} healthy`,
-      );
-
-      activeStep = 4;
-      steps[4].state = "running";
-      publish(90, "running", "Cleaning unused system files…");
-      const started = await api<{ operationId: string }>(
-        "/maintenance",
-        "POST",
-      );
-      let completed = false;
-      for (let attempt = 0; attempt < 360; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const result = await api<{
-          operationId?: string;
-          state: string;
-          message: string;
-          reclaimedBytes?: number | null;
-        }>("/maintenance");
-        if (result.operationId !== started.operationId) continue;
-        if (result.state === "failed") throw new Error(result.message);
-        if (result.state === "succeeded") {
-          setCleanupNotice({ message: cleanupSpaceMessage(result), tone: "success" });
-          details.push(result.message);
-          details.push(
-            cleanupSpaceMessage(result),
-          );
-          steps[4].state = "complete";
-          completed = true;
-          break;
-        }
-      }
-      if (!completed)
-        throw new Error(
-          "Maintenance continues on the host. Reload this page to see its status.",
-        );
-
-      const degraded =
-        coreResult.status !== "healthy" ||
-        !runtimeResult.connected ||
-        storageResult.length === 0 ||
-        availableStorage !== storageResult.length ||
-        unhealthyApps > 0;
-      publish(
-        100,
-        degraded ? "error" : "success",
-        degraded
-          ? "The check completed and found items that need attention."
-          : "Maintenance and system cleanup completed successfully.",
-      );
-    } catch (error) {
-      steps[activeStep].state = "error";
-      setCleanupNotice({ message: error instanceof Error ? error.message : "Maintenance could not be completed.", tone: "danger" });
-      details.push(
-        "Request failed · see the warning above for the safe error message",
-      );
-      publish(
-        100,
-        "error",
-        error instanceof Error
-          ? error.message
-          : "Maintenance could not be completed.",
-      );
-    } finally {
-      setChecking(false);
-      core.reload();
-      runtime.reload();
-      storage.reload();
-      apps.reload();
-      cleanup.reload();
-    }
-  };
-
+function MaintenancePage({advanced}: {advanced:boolean}) {
+  const {state,run}=useHealthChecks();
+  const coreData=state.errors.core?undefined:state.core;
+  const runtimeData=state.errors.runtime?undefined:state.runtime;
+  const storageData=state.errors.storage?undefined:state.storage;
+  const appsData=state.errors.apps?undefined:state.apps;
+  const storageState:MaintenanceState=!storageData?"unknown":storageData.length>0&&storageData.every(slot=>slot.exists&&slot.readable&&!slot.failed)?"healthy":"degraded";
+  const appHealth=installedAppsHealth(appsData?.map(app=>({health:{status:app.failed||app.running===false?"unknown":app.health?.status||"unknown"}})));
+  const seedboxApp=appsData?.find(app=>app.packageId==="org.mediahub.seedbox");
   return (
     <LayoutGroup id="ui-MaintenancePage-1" className="stack">
-      <Section
-        title={t("Maintenance")}
-        aside={
-          <div className="button-row">
-          <button type="button" onClick={() => { core.reload(); runtime.reload(); storage.reload(); apps.reload(); cleanup.reload(); }}>
-            <ActivityIcon size={15} />{t("Refresh health checks")}
-          </button>
-          <button
-            className="maintenance-check"
-            type="button"
-            onClick={() => void runCheck()}
-            disabled={!canRunMaintenance(cleanup.data, cleanup.error, checking)}
-          >
-            <RefreshCw size={15} className={checking ? "spin" : ""} />
-            {checking ? t("Running…") : t("Check and clean up")}
-          </button>
-          </div>
-        }
-      >
+      <Section title={t("Maintenance")} aside={
+        <button type="button" className="maintenance-check" onClick={()=>void run("all")} disabled={!!state.busy}>
+          <ActivityIcon size={15}/>{state.busy?t("Running…"):t("Refresh health checks")}
+        </button>
+      }>
         <div className="maintenance-hero">
-          <span className="maintenance-hero-icon">
-            <Wrench size={24} />
-          </span>
+          <span className="maintenance-hero-icon"><Wrench size={24}/></span>
           <div>
             <h3>{t("Keep MediaHub healthy")}</h3>
-            <p>
-              {t(
-                "Check the platform, apps and storage, then remove old update files, verified unused MediaHub images, unused build cache and downloaded package archives. Services keep running.",
-              )}
-            </p>
+            <p>{t("Checks only read status. Results stay available when you move to another page. You can review cleanup separately below.")}</p>
           </div>
         </div>
-        {failure && <Notice>{failure}</Notice>}
-        {cleanup.error && <Notice>{translateText(cleanup.error)}</Notice>}
-        {cleanupNotice && (
-          <Notice tone={cleanupNotice.tone}>{translateText(cleanupNotice.message)}</Notice>
-        )}
-        {operation && <OperationProgress operation={operation} />}
-        {cleanup.data && ["succeeded", "failed"].includes(cleanup.data.state) && <div className="maintenance-cleanup-result"><small>{t(cleanup.data.state === "succeeded" ? "Last completed cleanup" : "Last interrupted cleanup")}</small><strong>{cleanupSpaceMessage(cleanup.data)}</strong><small>{t("Measured from the change in free disk space during cleanup. Other activity can affect this measurement.")}</small></div>}
         <div className="maintenance-grid">
           <MaintenanceCard
             icon={<Server size={19} />}
@@ -1826,7 +1623,7 @@ function MaintenancePage() {
             detail={
               coreData
                 ? `Version ${coreData.version} is responding.`
-                : "Waiting for the Core health check."
+                : state.errors.core ? "Unavailable" : "Waiting for the Core health check."
             }
           />
           <MaintenanceCard
@@ -1842,7 +1639,7 @@ function MaintenancePage() {
             detail={
               runtimeData?.connected
                 ? `${runtimeData.hostname || "Local agent"} is connected.`
-                : runtimeData?.message || "Waiting for the Agent health check."
+                : state.errors.runtime ? "Unavailable" : runtimeData?.message || "Waiting for the Agent health check."
             }
           />
           <MaintenanceCard
@@ -1851,17 +1648,18 @@ function MaintenancePage() {
             state={storageState}
             detail={
               storageData
-                ? `${storageData.filter((item) => item.exists && item.readable).length} of ${storageData.length} locations are available.`
-                : "Waiting for the storage health check."
+                ? `${storageData.filter((item) => item.exists && item.readable && !item.failed).length} of ${storageData.length} locations are available.`
+                : state.errors.storage ? "Unavailable" : "Waiting for the storage health check."
             }
           />
           <MaintenanceCard
             icon={<Box size={19} />}
             title={t("Installed apps")}
             state={appHealth.state}
-            detail={appHealth.detail}
+            detail={state.errors.apps?t("Unavailable"):appHealth.detail}
           />
         </div>
+        <HealthReport state={state} run={run} advanced={advanced}/>
       </Section>
 
       <Section title={t("Maintenance tools")}>
@@ -1875,17 +1673,7 @@ function MaintenancePage() {
             <ChevronRight size={17} />
           </NavLink>
         </div>
-        <div className="maintenance-safety">
-          <ShieldCheck size={21} />
-          <div>
-            <strong>{t("Media stays protected")}</strong>
-            <p>
-              {t(
-                "Movies, TV series, downloads, app data, containers, Docker volumes and rollback backups are preserved. Unused build cache and completed package downloads are removed; future builds may take longer. Media folders are never scanned.",
-              )}
-            </p>
-          </div>
-        </div>
+        <CleanupReview busy={!!state.busy}/>
         {seedboxApp && <SeedboxDeviceMaintenance appId={seedboxApp.id} />}
       </Section>
     </LayoutGroup>

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -169,8 +170,6 @@ async def add_nas(body: NasInput, request: Request):
 
 @router.post("/nas/{identifier}/credentials")
 async def nas_credentials(identifier: str, body: NasCredentialsInput, request: Request):
-    import re
-
     if not re.fullmatch(r"[a-f0-9]{24}", identifier):
         raise DomainError("invalid_storage_action", "Invalid NAS identifier", 422)
     svc = services(request)
@@ -182,8 +181,6 @@ async def nas_credentials(identifier: str, body: NasCredentialsInput, request: R
 
 @router.post("/nas/{identifier}/{action}")
 async def nas_action(identifier: str, action: str, request: Request):
-    import re
-
     if not re.fullmatch(r"[a-f0-9]{24}", identifier) or action not in {
         "connect",
         "disconnect",
@@ -206,10 +203,17 @@ async def add_share(body: ShareInput, request: Request):
     return result(value)
 
 
+@router.get("/shares/{name}/access")
+async def share_access(name: str, request: Request):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", name):
+        raise DomainError("invalid_share_name", "Invalid share name", 422)
+    svc = services(request)
+    svc.setup.require_complete()
+    return result(await host_request(svc, "GET", f"/shares/{name}/access"))
+
+
 @router.delete("/shares/{name}")
 async def remove_share(name: str, request: Request):
-    import re
-
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", name):
         raise DomainError("invalid_share_name", "Invalid share name", 422)
     svc = services(request)
@@ -227,8 +231,6 @@ async def password(body: PasswordInput, request: Request):
 @router.post("/apps/{app}/{identifier}")
 @router.delete("/apps/{app}/{identifier}")
 async def app_storage(app: str, identifier: str, request: Request):
-    import re
-
     if app not in {"mediaseed", "plex"} or not re.fullmatch(r"[a-f0-9]{24}", identifier):
         raise DomainError("invalid_app_storage", "Invalid app storage selection", 422)
     svc = services(request)

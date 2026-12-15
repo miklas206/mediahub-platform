@@ -92,6 +92,13 @@ async def detect(body: DetectionInput, request: Request, user=Depends(authentica
     return result(await services(request).integrations.detect(body, reconnect=True))
 
 
+@router.post("/fjordhub/connect")
+async def connect(body: IntegrationInput, request: Request, user=Depends(authenticated)):
+    require_admin(user)
+    require_https(request)
+    return result(await services(request).integrations.connect(body))
+
+
 @router.post("/fjordhub")
 async def save(body: IntegrationInput, request: Request, user=Depends(authenticated)):
     require_admin(user)
@@ -157,6 +164,12 @@ async def app_launch_url(
     require_admin(user)
     value = body.url.get_secret_value() if body.url is not None else None
     return result(services(request).integrations.set_launch_url(identifier, app_id, value))
+
+
+@router.post("/{identifier}/reconnect")
+async def reconnect(identifier: str, request: Request, user=Depends(authenticated)):
+    require_admin(user)
+    return result(await services(request).integrations.refresh(identifier, reconnect=True))
 
 
 @router.post("/{identifier}/refresh")

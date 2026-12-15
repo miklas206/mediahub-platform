@@ -116,6 +116,7 @@ def test_status_is_observed_and_does_not_forward_private_job_records(tmp_path, m
     payload = {
         "gpu": {
             "name": "Test NVIDIA",
+            "driver": "550.163.01",
             "encoder": "43",
             "memoryUsed": "512",
             "memoryTotal": "8192",
@@ -124,6 +125,7 @@ def test_status_is_observed_and_does_not_forward_private_job_records(tmp_path, m
         "adapterInstalled": True,
         "active": 2,
         "capabilities": {"hdrToneMapping": True},
+        "lastTest": {"at": 1697311111, "driver": "550.163.01", "codec": "h264_nvenc"},
         "activePlaybacks": 1,
         "playbackAvailable": True,
         "playbacks": [
@@ -133,6 +135,7 @@ def test_status_is_observed_and_does_not_forward_private_job_records(tmp_path, m
                 "live": True,
                 "playbackMode": "direct_play",
                 "sourceFile": "/private/media",
+                "queueSeconds": 1.75,
             }
         ],
         "jobs": [
@@ -160,6 +163,9 @@ def test_status_is_observed_and_does_not_forward_private_job_records(tmp_path, m
     from mediahub.apps.remote_status import RuntimeStatus
 
     gpu = RuntimeStatus.model_validate(report).gpu
+    assert gpu.driver == "550.163.01"
+    assert gpu.lastTestAt == 1697311111 and gpu.testDriver == gpu.driver
+    assert gpu.playbacks[0].queueSeconds == 1.75
     assert gpu.activePlaybacks == 1
     assert gpu.playbacks[0].media == "Example Film"
     assert gpu.playbacks[0].playbackMode == "direct_play"

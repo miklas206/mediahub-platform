@@ -6,6 +6,7 @@ and verifies SO_PEERCRED. No caller supplies commands, host paths or Docker spec
 """
 
 import argparse
+import configparser
 import hashlib
 import io
 import ipaddress
@@ -16,9 +17,11 @@ import re
 import shutil
 import socket
 import socketserver
+import stat
 import struct
 import subprocess
 import threading
+import time
 import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler
@@ -760,6 +763,142 @@ class StorageHost:
             raise StorageError("The SMB container name is occupied by another service")
         return rows[0]
 
+    def share_access(self, share_name):
+        """Check directory access as Samba's mapped user, without opening any media."""
+
+        def result(status, read=None, write=None):
+            return {
+                "status": status,
+                "checkedAt": int(time.time()),
+                "canRead": read,
+                "canWrite": write,
+            }
+
+        with self.lock:
+            share_name = name(share_name)
+            item = next((row for row in self.state()["shares"] if row["name"] == share_name), None)
+            if not item:
+                raise StorageError("Windows share not found", 404)
+            locations = self.locations()
+            location = next((row for row in locations if row["id"] == item["storageId"]), None)
+            if not location or not location["ready"]:
+                return result("unmounted")
+            owner = self.owned_smb()
+            if not owner or not owner.get("State", {}).get("Running"):
+                return result("stopped")
+            identifier = owner.get("Id", "")
+            destination = "/shares/" + share_name
+            readonly = item.get("readOnly")
+            binds = [m for m in owner.get("Mounts", []) if m["Destination"] == destination]
+            if (
+                not re.fullmatch(r"[a-f0-9]{64}", identifier)
+                or type(readonly) is not bool
+                or (not readonly and location.get("readOnly"))
+                or len(binds) != 1
+                or binds[0].get("Type") != "bind"
+                or binds[0].get("Source") != location["source"]
+                or binds[0].get("RW") is not (not readonly)
+            ):
+                return result("unverified")
+            source = Path(location["source"])
+            try:
+                # The generated SMB policy can be more restrictive than host mode bits.
+                config = configparser.ConfigParser(interpolation=None)
+                config.read(self.folder / "samba" / "smb.conf", encoding="utf-8")
+                section = config[share_name]
+                if (
+                    section.get("path") != destination
+                    or section.get("valid users") != "mediahub"
+                    or section.getboolean("guest ok") is not False
+                    or section.getboolean("read only") is not readonly
+                ):
+                    return result("unverified")
+                # Only check explicitly approved child locations. No directory listing,
+                # user-supplied path, file creation or change to the ACL is involved.
+                candidates = [location]
+                if location["kind"] == "local":
+                    candidates.extend(
+                        row
+                        for row in locations
+                        if row["kind"] == "local" and source in Path(row["source"]).parents
+                    )
+                probes = {}
+                for row in candidates[:65]:
+                    path = Path(row["source"])
+                    if row["ready"] and path.resolve() == path and path.is_dir():
+                        target = Path(destination) / path.relative_to(source)
+                        probes[row["id"]] = (path.stat(), str(target))
+                if location["id"] not in probes:
+                    return result("unverified")
+                probe = (
+                    "set -eu\n"
+                    'test "$(id -u)" = 1000 || exit 1\n'
+                    "for dir do\n"
+                    '  if test -d "$dir" && test "$(readlink -e -- "$dir")" = "$dir"; then\n'
+                    '    stat -Lc "%d:%i" -- "$dir"\n'
+                    '    if test -x "$dir" && test -r "$dir"; then echo yes; else echo no; fi\n'
+                    '    if test -x "$dir" && test -w "$dir"; then echo yes; else echo no; fi\n'
+                    '  else printf "unknown\\nno\\nno\\n"; fi\n'
+                    "done"
+                )
+                values = self.run(
+                    [
+                        "docker",
+                        "exec",
+                        "--user",
+                        "mediahub",
+                        identifier,
+                        "sh",
+                        "-c",
+                        probe,
+                        "smb-access",
+                        *(target for _, target in probes.values()),
+                    ],
+                    timeout=3,
+                ).splitlines()
+                current = {row["id"]: row for row in self.locations()}
+                active = self.owned_smb() or {}
+                if (
+                    len(values) != 3 * len(probes)
+                    or active.get("Id") != identifier
+                    or not active.get("State", {}).get("Running")
+                ):
+                    return result("unverified")
+                checked = {}
+                for i, (key, (identity, _)) in enumerate(probes.items()):
+                    device, readable, writable = values[3 * i : 3 * i + 3]
+                    row = current.get(key)
+                    if (
+                        not row
+                        or row not in candidates
+                        or not row["ready"]
+                        or device != f"{identity.st_dev}:{identity.st_ino}"
+                        or {readable, writable} - {"yes", "no"}
+                        or not os.path.samestat(identity, Path(row["source"]).stat())
+                    ):
+                        continue
+                    read = readable == "yes"
+                    write = not readonly and writable == "yes"
+                    checked[key] = result(
+                        "ready" if read and (readonly or write) else "access-denied", read, write
+                    )
+                if location["id"] not in checked:
+                    return result("unverified")
+                return {
+                    **checked[location["id"]],
+                    "folders": [
+                        {
+                            "storageId": row["id"],
+                            **checked.get(
+                                row["id"], result("unverified" if row["ready"] else "unmounted")
+                            ),
+                        }
+                        for row in candidates[1:]
+                    ],
+                }
+            except (OSError, ValueError, KeyError, configparser.Error, StorageError):
+                return result("unverified")
+
     def smb_running(self):
         row = self.owned_smb()
         return bool(row and row.get("State", {}).get("Running"))
@@ -1019,6 +1158,75 @@ logging = file
         except (OSError, subprocess.SubprocessError):
             return False
 
+    def gpu_compatibility(self):
+        drivers = Path("/usr/local/lib/mediahub-nvidia")
+        if not all(
+            (drivers / file).is_file()
+            for file in ("libcuda.so.1", "libnvidia-encode.so.1", "libnvidia-ml.so.1", "nvidia-smi")
+        ):
+            raise StorageError("Prepare NVIDIA driver libraries and NVENC on the Plex host.")
+        info = Path("/proc/driver/nvidia")
+        result = {"app": "plex-gpu-transcoder", "ready": True, "device": "nvidia0"}
+        try:
+            version = re.search(r"\b\d{3,4}(?:\.\d+){1,3}\b", (info / "version").read_text())
+            if version:
+                result["driver"] = version[0]
+            for file in (info / "gpus").glob("*/information"):
+                fields = {
+                    k.strip(): v.strip()
+                    for line in file.read_text().splitlines()
+                    if ":" in line
+                    for k, v in [line.split(":", 1)]
+                }
+                if fields.get("Device Minor") == "0":
+                    result["name"] = fields.get("Model", "")[:120]
+                    break
+        except (ValueError, OSError):
+            pass
+        return result
+
+    def video_activity(self):
+        """Return counts only. Walk the fixed app location without following links."""
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        fd = os.open(self.root, flags)
+        try:
+            for folder in ("local-apps", "videodownloader", "data"):
+                child = os.open(folder, flags, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            file = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            try:
+                info = os.fstat(file)
+                limit = 64 * 1024 * 1024
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
+                    raise ValueError
+                with os.fdopen(file, "rb", closefd=False) as stream:
+                    raw = stream.read(limit + 1)
+                if len(raw) > limit:
+                    raise ValueError
+                state = json.loads(raw)
+                if state["schema"] != 1 or not isinstance(state["jobs"], list):
+                    raise ValueError
+                counts = {"running": 0, "waiting": 0}
+                for job in state["jobs"]:
+                    kind = job["state"]
+                    if kind == "queued":
+                        counts["waiting"] += 1
+                    elif kind in ("downloading", "processing"):
+                        counts["running"] += 1
+                    elif kind not in ("complete", "cancelled", "error"):
+                        raise ValueError
+                return counts
+            finally:
+                os.close(file)
+        except FileNotFoundError:
+            # First setup creates state.json only when a preference or job is saved.
+            return {"running": 0, "waiting": 0}
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            raise StorageError("Check the Video Downloader queue and retry.") from None
+        finally:
+            os.close(fd)
+
     def install_check(self, app, location_id=""):
         if app not in (
             "mediaseed",
@@ -1039,6 +1247,8 @@ logging = file
             raise StorageError("Start Linux Docker and install Compose v2, then retry.") from None
         if not shutil.disk_usage(self.root).free:
             raise StorageError("Free space on the MediaHub system disk and retry.")
+        if app == "video-downloader" and any(self.video_activity().values()):
+            raise StorageError("Finish the Video Downloader queue before updating.")
         if app == "mediavpn":
             try:
                 tun = Path("/dev/net/tun")
@@ -1056,6 +1266,7 @@ logging = file
                 (Path("/dev") / n).is_char_device() for n in ("nvidia0", "nvidiactl", "nvidia-uvm")
             ):
                 raise StorageError("Prepare a compatible NVIDIA GPU on this Plex host first.")
+            return self.gpu_compatibility()
         if app == "mediaseed":
             # The default local Docker volume is checked separately by the recipe.
             locations = [row for row in self.policy()["locations"] if row["id"] == "downloads"]
@@ -1074,6 +1285,8 @@ logging = file
         return {"ready": True, "app": app}
 
     def dispatch(self, method, path, body):
+        if method == "GET" and path == "/video-activity":
+            return self.video_activity()
         match = re.fullmatch(
             r"/install-check/(mediaseed|mediavpn|plex-gpu-transcoder|mediaupload|video-downloader)",
             path,
@@ -1100,6 +1313,11 @@ logging = file
             return self.apps.change(*match.groups(), attach=method == "POST")
         if method == "POST" and path == "/nas":
             return self.add_nas(body)
+        match = re.fullmatch(r"/shares/([A-Za-z][A-Za-z0-9_-]{0,39})/access", path)
+        if method == "GET" and match:
+            if body:
+                raise StorageError("Unexpected access check fields", 422)
+            return self.share_access(match[1])
         if method == "POST" and path == "/shares":
             return self.add_share(body)
         if method == "POST" and path == "/password":

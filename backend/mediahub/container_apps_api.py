@@ -9,6 +9,7 @@ from mediahub.apps.containers import (
     ContainerInstallRequest,
 )
 from mediahub.apps.remote_registry import register_remote_apps
+from mediahub.apps.storage_copy import StorageCopyCommand
 from mediahub.db import InstalledApp, Setting
 from mediahub.errors import DomainError
 
@@ -33,6 +34,50 @@ def installable_app(app):
     known_app(app)
     if app not in INSTALLABLE_CONTAINER_APPS:
         raise DomainError("app_retired", "This app is no longer available for installation", 409)
+
+
+COPY_PATH = "/v1/container-apps/jellyfin/storage-copy"
+
+
+def copy_binding(request):
+    svc = services(request)
+    svc.setup.require_complete()
+    with svc.sessions() as db:
+        binding = db.scalar(select(Setting).where(Setting.key == "container_installation_jellyfin"))
+        installed = db.scalar(
+            select(InstalledApp).where(InstalledApp.package_id == "org.mediahub.jellyfin")
+        )
+        if (
+            not binding
+            or not installed
+            or binding.value.get("installationId") != "mediahub-jellyfin"
+        ):
+            return None
+        return target(request, binding.value["hostId"]), installed.id
+
+
+@router.get("/jellyfin/storage-copy")
+async def copy_status(request: Request):
+    binding = copy_binding(request)
+    if not binding:
+        return result({"installed": False})
+    client, app_id = binding
+    return result({**await client.request("GET", COPY_PATH), "appId": app_id})
+
+
+@router.post("/jellyfin/storage-copy", status_code=202)
+async def copy_action(request: Request, body: StorageCopyCommand):
+    binding = copy_binding(request)
+    if not binding:
+        raise DomainError(
+            "not_installed", "Install Jellyfin in MediaHub before copying its data.", 409
+        )
+    client, _ = binding
+    response = await client.request("POST", COPY_PATH, body.model_dump(exclude_unset=True))
+    services(request).events.record(
+        "storage.copy_" + body.action, "storage", "Jellyfin app data operation accepted"
+    )
+    return result(response)
 
 
 @router.get("/{app}/install-options")
@@ -112,4 +157,9 @@ async def status(app: str, request: Request):
         host = binding.value["hostId"]
         installation = dict(binding.value)
     report = await target(request, host).request("GET", f"/v1/container-apps/{app}/status")
+    if app == "jellyfin" and report.get("activeAppDataId"):
+        installation["storageIds"] = {
+            **installation.get("storageIds", {}),
+            "appdata": report["activeAppDataId"],
+        }
     return result({**report, "installation": installation})

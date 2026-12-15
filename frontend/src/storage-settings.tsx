@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { HardDrive, Network, FolderOpen, RefreshCw, Copy } from "lucide-react";
+import { HardDrive, Network, FolderOpen, RefreshCw } from "lucide-react";
+import { StorageCopy } from "./storage-copy";
 import { AppStorageSettings } from "./app-storage";
 import { api } from "./api";
 import { bytes } from "./format";
 import { t } from "./i18n";
 import { NotificationPopup } from "./notification-popup";
 import { useConfirm } from "./confirmation-dialog";
+import { WindowsDriveGuide } from "./windows-share";
 import "./storage-settings.css";
+export { WindowsDriveGuide };
 
 type Location = {
   id: string;
@@ -116,74 +119,6 @@ function StorageLocations({ locations }: { locations: Location[] }) {
   );
 }
 
-export function WindowsDriveGuide({ share }: { share: StorageShare }) {
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <details className="storage-guide">
-      <summary>{t("Connect this folder in Windows")}</summary>
-      {copied && (
-        <NotificationPopup tone="success">
-          {t("Network path copied")}
-        </NotificationPopup>
-      )}
-      {error && <NotificationPopup tone="danger">{error}</NotificationPopup>}
-      <p className="storage-unc">
-        <code>{share.unc}</code>
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(share.unc)
-              .then(() => {
-                setCopied(false);
-                queueMicrotask(() => setCopied(true));
-              })
-              .catch(() =>
-                setError(t("Copy the displayed network path manually")),
-              );
-          }}
-          aria-label={t("Copy network path")}
-        >
-          <Copy size={16} />
-        </button>
-      </p>
-      <ol>
-        <li>{t("Connect your PC to the same home network as MediaHub.")}</li>
-        <li>
-          {t(
-            "Open File Explorer, right-click This PC and choose Map network drive.",
-          )}
-        </li>
-        <li>
-          {t("Choose an unused drive letter and paste the network path above.")}
-        </li>
-        <li>
-          {t(
-            "Select Reconnect at sign-in and Connect using different credentials.",
-          )}
-        </li>
-        <li>
-          {t(
-            "Use the username below and the Windows sharing password you created here.",
-          )}{" "}
-          <strong>{share.username}</strong>
-        </li>
-      </ol>
-      <p className="muted">
-        {t(
-          "Your MediaHub login and NAS password are separate from the Windows sharing password.",
-        )}
-      </p>
-      <p className="muted">
-        {t(
-          "If Windows reports multiple credentials, close files on this server and remove only its old connection in Credential Manager. Other mapped drives can stay connected.",
-        )}
-      </p>
-    </details>
-  );
-}
-
 export function StorageSettings() {
   const [data, setData] = useState<Inventory>();
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
@@ -274,9 +209,37 @@ export function StorageSettings() {
       () => setNas((current) => ({ ...current, password: "" })),
     );
   };
-  const addShare = (event: FormEvent) => {
+  const selectedStorage = data?.locations.find(
+    (row) => row.id === share.storageId,
+  );
+  const scope = t(
+    "Open connections to {count} existing shares may be interrupted. Save open files first.",
+    { count: data?.shares.length ?? 0 },
+  );
+  const addShare = async (event: FormEvent) => {
     event.preventDefault();
-    void run(
+    if (!selectedStorage?.ready || !data?.server) return;
+    const unc = "\\\\" + data.server + "\\" + share.name;
+    const permission = t(
+      share.readOnly ? "Read-only access" : "Read and write access",
+    );
+    if (
+      !(await confirm(
+        [
+          unc,
+          t(selectedStorage.label) + " · " + selectedStorage.source,
+          "mediahub · " + permission,
+          scope,
+        ].join("\n"),
+        {
+          title: t("Create Windows share"),
+          confirmLabel: t("Create Windows share"),
+          danger: !share.readOnly,
+        },
+      ))
+    )
+      return;
+    await run(
       "/shares",
       "POST",
       { ...share, password: data?.passwordConfigured ? null : share.password },
@@ -332,6 +295,7 @@ export function StorageSettings() {
           </button>
         </section>
       )}
+      <StorageCopy />
       {data?.available && (
         <>
           {data.prerequisite && (
@@ -514,7 +478,14 @@ export function StorageSettings() {
                       required
                       value={share.storageId}
                       onChange={(e) =>
-                        setShare({ ...share, storageId: e.target.value })
+                        setShare({
+                          ...share,
+                          storageId: e.target.value,
+                          readOnly:
+                            data.locations.find(
+                              (row) => row.id === e.target.value,
+                            )?.readOnly || share.readOnly,
+                        })
                       }
                     >
                       <option value="">{t("Choose storage")}</option>
@@ -534,7 +505,7 @@ export function StorageSettings() {
                     {t("Windows share name")}
                     <input
                       required
-                      pattern="[A-Za-z][A-Za-z0-9_-]{0,39}"
+                      pattern="[A-Za-z][A-Za-z0-9_\-]{0,39}"
                       maxLength={40}
                       value={share.name}
                       onChange={(e) =>
@@ -546,12 +517,18 @@ export function StorageSettings() {
                     <input
                       type="checkbox"
                       checked={share.readOnly}
+                      disabled={selectedStorage?.readOnly}
                       onChange={(e) =>
                         setShare({ ...share, readOnly: e.target.checked })
                       }
                     />
                     {t("Read-only access")}
                   </label>
+                  {selectedStorage?.readOnly && (
+                    <p className="muted">
+                      {t("The storage connection only allows reading.")}
+                    </p>
+                  )}
                   {!data.passwordConfigured && (
                     <label>
                       {t("Windows sharing password")}
@@ -739,10 +716,18 @@ export function StorageSettings() {
                       onClick={async () => {
                         if (
                           await confirm(
-                            t(
-                              "Remove this Windows share? Open Windows connections will close; media files are preserved.",
-                            ),
-                            { danger: true },
+                            [
+                              row.unc,
+                              t(
+                                "This removes access through this share. The files and folder permissions are preserved.",
+                              ),
+                              scope,
+                            ].join("\n"),
+                            {
+                              title: t("Remove share"),
+                              confirmLabel: t("Remove share"),
+                              danger: true,
+                            },
                           )
                         )
                           await run(
@@ -754,14 +739,22 @@ export function StorageSettings() {
                       {t("Remove share")}
                     </button>
                   </div>
-                  <p>
-                    {t(
-                      row.readOnly
-                        ? "Read-only access"
-                        : "Read and write access",
-                    )}
-                  </p>
-                  <WindowsDriveGuide share={row} />
+                  <WindowsDriveGuide
+                    key={JSON.stringify([
+                      row.unc,
+                      row.storageId,
+                      row.readOnly,
+                      data.smbRunning,
+                      data.locations.map((item) => [
+                        item.id,
+                        item.ready,
+                        item.source,
+                      ]),
+                    ])}
+                    share={row}
+                    locations={data.locations}
+                    running={data.smbRunning}
+                  />
                 </article>
               ))}
               <details>
@@ -777,9 +770,18 @@ export function StorageSettings() {
                     e.preventDefault();
                     if (
                       await confirm(
-                        t(
-                          "Change the password for all MediaHub Windows shares?",
-                        ),
+                        [
+                          "mediahub · " +
+                            data.shares.map((row) => row.name).join(", "),
+                          t(
+                            "Use the new password on all PCs connected to these shares.",
+                          ),
+                          scope,
+                        ].join("\n"),
+                        {
+                          title: t("Change Windows sharing password"),
+                          danger: true,
+                        },
                       )
                     )
                       await run("/password", "POST", { password }, () =>

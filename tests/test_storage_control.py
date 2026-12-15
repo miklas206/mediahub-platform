@@ -397,6 +397,7 @@ def test_user_role_cannot_read_or_modify_storage_controller(logged_in, monkeypat
         user.role = "user"
     mock = AsyncMock()
     monkeypatch.setattr("mediahub.storage_control.host_request", mock)
+    assert client.get("/api/v1/storage-control/shares/Media/access").status_code == 403
     assert client.get("/api/v1/storage-control").status_code == 403
     assert client.post("/api/v1/storage-control/prepare").status_code == 403
     assert client.post("/api/v1/storage-control/nas", json={}).status_code == 403
@@ -969,10 +970,186 @@ def test_tun_and_gpu_prerequisites_can_be_fixed_and_retried(controller, monkeypa
     with pytest.raises(StorageError, match="NVIDIA"):
         controller.install_check("plex-gpu-transcoder")
     monkeypatch.setattr(Path, "is_char_device", lambda path: True)
-    assert controller.install_check("plex-gpu-transcoder")["ready"]
+    with monkeypatch.context() as patch:
+        original = Path.is_file
+        patch.setattr(
+            Path,
+            "is_file",
+            lambda path: False if "mediahub-nvidia" in path.parts else original(path),
+        )
+        with pytest.raises(StorageError, match="NVENC"):
+            controller.install_check("plex-gpu-transcoder")
+        patch.setattr(
+            Path,
+            "is_file",
+            lambda path: True if "mediahub-nvidia" in path.parts else original(path),
+        )
+        assert controller.install_check("plex-gpu-transcoder")["ready"]
     import os
 
     with monkeypatch.context() as patch:
         real = os.open
         patch.setattr(os, "open", lambda *args: real(os.devnull, os.O_RDWR))
         assert controller.install_check("mediavpn")["ready"]
+
+
+def test_video_downloader_counts_and_interlock(controller):
+    controller.run = lambda command, **kwargs: "linux"
+    location = controller.root / "local-apps/videodownloader/data"
+    state = location / "state.json"
+    assert controller.install_check("video-downloader")["ready"]
+    assert controller.video_activity() == {"running": 0, "waiting": 0}
+    location.mkdir(parents=True)
+    jobs = [
+        {"state": kind, "url": "private", "title": "private"}
+        for kind in (
+            "queued",
+            "downloading",
+            "processing",
+            "queued",
+            "complete",
+            "error",
+            "cancelled",
+        )
+    ]
+    state.write_text(json.dumps({"schema": 1, "jobs": jobs}))
+    assert controller.dispatch("GET", "/video-activity", {}) == {"running": 2, "waiting": 2}
+    with pytest.raises(StorageError, match="Finish"):
+        controller.install_check("video-downloader")
+    state.write_text(json.dumps({"schema": 1, "jobs": jobs[4:]}))
+    assert controller.install_check("video-downloader")["ready"]
+    for raw in ("bad", "{}", '{"schema":1,"jobs":[{"state":"unknown"}]}'):
+        state.write_text(raw)
+        with pytest.raises(StorageError, match="Check"):
+            controller.install_check("video-downloader")
+    state.unlink()
+    state.symlink_to(controller.root / "storage-policy.json")
+    with pytest.raises(StorageError, match="Check"):
+        controller.video_activity()
+    state.unlink()
+    location.rmdir()
+    location.symlink_to(controller.root)
+    with pytest.raises(StorageError, match="Check"):
+        controller.video_activity()
+
+
+@pytest.mark.parametrize("readonly", [True, False])
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "ready",
+        "no-read",
+        "no-write",
+        "stopped",
+        "unmounted",
+        "swapped",
+        "foreign-bind",
+        "redirect",
+        "owner-changed",
+        "unexpected-output",
+        "bad-policy",
+    ],
+)
+def test_windows_share_access_checks_ownership_mount_and_account(controller, readonly, scenario):
+    host = controller
+    policy = host.policy()
+    source = Path(policy["locations"][0]["source"])
+    child = source / "Films & TV"
+    child.mkdir()
+    policy["locations"].append({**policy["locations"][0], "id": "films", "source": str(child)})
+    save(host.root / "storage-policy.json", policy)
+    item = dict(name="Media", storageId="movies", readOnly=readonly)
+    save(host.file, {"shares": [item], "nas": [], "passwordConfigured": True})
+    first = host.file.read_bytes()
+    folder = host.folder / "samba"
+    folder.mkdir()
+    route = "/shares/Media"
+    conf = f"[Media]\npath = {route}\nvalid users = mediahub\nguest ok = no\nread only = " + (
+        "yes" if readonly else "no"
+    )
+    save(
+        folder / "smb.conf", conf if scenario != "bad-policy" else conf.replace("mediahub", "other")
+    )
+    if scenario == "unmounted":
+        host.mount_info = lambda path: {}
+    if scenario == "redirect":
+        child.rmdir()
+        child.symlink_to(folder)
+    owner = {
+        "Id": "b" * 64,
+        "State": {"Running": scenario != "stopped"},
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": str(folder if scenario == "foreign-bind" else source),
+                "Destination": route,
+                "RW": not readonly,
+            }
+        ],
+    }
+    calls = []
+    host.owned_smb = lambda: (
+        {**owner, "Id": "d" * 64} if scenario == "owner-changed" and calls else owner
+    )
+
+    def fake(args, **kw):
+        assert (
+            args[:7] == ["docker", "exec", "--user", "mediahub", "b" * 64, "sh", "-c"]
+            and kw["timeout"] == 3
+        )
+        assert args[8:10] == ["smb-access", route] and "Films & TV" not in args[7]
+        assert "test -r" in args[7] and "test -w" in args[7]
+        calls.append(1)
+        if scenario == "unexpected-output":
+            return "sensitive-private-info"
+        info = source.stat()
+        rows = [
+            f"{info.st_dev}:{info.st_ino + int(scenario == 'swapped')}",
+            "no" if scenario == "no-read" else "yes",
+            "no" if scenario == "no-write" else "yes",
+        ]
+        if scenario != "redirect":
+            assert args[10] == route + "/Films & TV"
+            rows.extend([f"{child.stat().st_dev}:{child.stat().st_ino}", "yes", "yes"])
+        else:
+            assert len(args) == 10
+        return "\n".join(rows)
+
+    host.run = fake
+    result = host.dispatch("GET", "/shares/Media/access", {})
+    assert "sensitive" not in str(result) and str(source) not in str(result)
+    if scenario in {"stopped", "unmounted", "foreign-bind", "bad-policy"}:
+        assert not calls
+    assert host.file.read_bytes() == first
+    if scenario in {"ready", "no-read", "no-write", "redirect"}:
+        assert result["canRead"] == (scenario != "no-read")
+        assert result["canWrite"] == (scenario != "no-write" and not readonly)
+        assert result["status"] == (
+            "ready" if result["canRead"] and (readonly or result["canWrite"]) else "access-denied"
+        )
+        sub = result["folders"][0]
+        assert sub["storageId"] == "films" and sub["canWrite"] is (
+            None if scenario == "redirect" else not readonly
+        )
+    else:
+        assert result["status"] == (
+            scenario if scenario in {"unmounted", "stopped"} else "unverified"
+        )
+        assert result["canRead"] is result["canWrite"] is None
+    with pytest.raises(StorageError):
+        host.dispatch("GET", "/shares/Media/access", {"source": "/etc"})
+    with pytest.raises(StorageError):
+        host.dispatch("GET", "/shares/Other/access", {})
+
+
+def test_share_access_api_uses_registered_name_only(logged_in, monkeypatch):
+    monkeypatch.setattr(logged_in.app.state.services.setup, "require_complete", lambda: None)
+    mock = AsyncMock(return_value={"status": "unmounted", "canRead": None, "canWrite": None})
+    monkeypatch.setattr("mediahub.storage_control.host_request", mock)
+    url = "/api/v1/storage-control/shares/Media/access"
+    assert logged_in.get(url.replace("Media", "Other%20folder")).status_code == 422
+    assert logged_in.get(url).json()["data"]["status"] == "unmounted"
+    assert mock.await_args.args[1:] == ("GET", "/shares/Media/access")
+    logged_in.post("/api/auth/logout")
+    assert logged_in.get(url).status_code == 401
+    assert mock.await_count == 1

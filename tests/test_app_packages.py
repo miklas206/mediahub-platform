@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from mediahub import app_packages as packages
@@ -17,17 +18,25 @@ def request(root):
         status=lambda: {"state": "idle"},
     )
     svc = SimpleNamespace(
-        platform_update=updater, setup=SimpleNamespace(require_complete=lambda: None)
+        platform_update=updater,
+        setup=SimpleNamespace(require_complete=lambda: None),
+        package_catalog=SimpleNamespace(approve=AsyncMock()),
     )
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(services=svc)))
 
 
 def test_retry_preserves_existing_job_and_shows_its_state(tmp_path):
     req = request(tmp_path)
-    answer = packages.queue("mediaupload", packages.Selection(location="movies"), req)["data"]
+    answer = packages.queue(
+        "mediaupload", packages.Selection(confirmedCatalog="a" * 64, location="movies"), req
+    )["data"]
     assert packages.details("mediaupload", req)["data"]["operationId"] == answer["operationId"]
     with pytest.raises(DomainError):
-        packages.queue("video-downloader", packages.Selection(location="videos"), req)
+        packages.queue(
+            "video-downloader",
+            packages.Selection(confirmedCatalog="a" * 64, location="videos"),
+            req,
+        )
     job = json.loads((tmp_path / "request.json").read_text())
     assert job["app"] == "mediaupload" and job["location"] == "movies"
 
@@ -83,7 +92,7 @@ def test_install_check_failure_never_enqueues_a_package(tmp_path, monkeypatch):
     req = request(tmp_path)
     check = AsyncMock(side_effect=DomainError("storage_operation_failed", "Mount media", 409))
     monkeypatch.setattr("mediahub.storage_control.host_request", check)
-    selection = packages.Selection(location="movies")
+    selection = packages.Selection(confirmedCatalog="a" * 64, location="movies")
     with pytest.raises(DomainError):
         asyncio.run(packages.checked_queue("video-downloader", selection, req))
     assert not (tmp_path / "request.json").exists()
@@ -93,3 +102,18 @@ def test_install_check_failure_never_enqueues_a_package(tmp_path, monkeypatch):
         req.app.state.services, "POST", "/install-check/video-downloader", {"location": "movies"}
     )
     assert json.loads((tmp_path / "request.json").read_text())["location"] == "movies"
+
+
+def test_only_verified_counts_reach_the_admin(tmp_path, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    req = request(tmp_path)
+    fn = AsyncMock(return_value={"running": 1, "waiting": 2, "title": "private"})
+    monkeypatch.setattr("mediahub.storage_control.host_request", fn)
+    assert asyncio.run(packages.video_activity(req))["data"] == {"running": 1, "waiting": 2}
+    fn.assert_awaited_once_with(req.app.state.services, "GET", "/video-activity")
+    for value in (True, -1, None, "3"):
+        fn.return_value = {"running": 1, "waiting": value}
+        with pytest.raises(DomainError):
+            asyncio.run(packages.video_activity(req))

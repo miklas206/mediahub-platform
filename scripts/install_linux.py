@@ -527,7 +527,7 @@ def main():
     new_file(root / "compose.json", json.dumps(compose, indent=2))
     new_file(
         root / "updates/host-capabilities.json",
-        '{"sourceBuild": true, "automaticFastUpdate": true, "mainBranchUpdates": true, "maintenance": true, "ownedHelperCleanup": true, "cacheCleanup": true}\n',
+        '{"sourceBuild": true, "automaticFastUpdate": true, "mainBranchUpdates": true, "maintenance": true, "ownedHelperCleanup": true, "cacheCleanup": true, "maintenanceReview": true}\n',
         0o644,
     )
     from prepare_local_apps import provision

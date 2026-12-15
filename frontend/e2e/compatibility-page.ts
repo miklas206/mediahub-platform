@@ -15,6 +15,13 @@ export async function prepareCompatibilityPages(page: Page) {
       components,
     ]);
   }
+  // Component styles may be lazy chunks and absent from the login shell.
+  await page.route("**/__qa-components.css", (route) =>
+    route.fulfill({
+      path: join(components, "frontend.css"),
+      contentType: "text/css",
+    }),
+  );
   await page.route("**/__qa-components.js", (route) =>
     route.fulfill({
       path: join(components, "components.js"),
@@ -31,7 +38,7 @@ export async function prepareCompatibilityPages(page: Page) {
       contentType: "text/html",
       body:
         '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-        css.join("") +
+        css.join("") + '<link rel="stylesheet" href="/__qa-components.css">' +
         '</head><body><main id="root"></main><script src="/__qa-components.js"></script></body></html>',
     });
   });

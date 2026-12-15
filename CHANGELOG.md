@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.115
+
+- Plex og Jellyfin viser biblioteksstier og afspilningskontrol. Plex kan afprøve GPU og gennemgå ubrugte versioner, før administratoren vælger en handling.
+- MediaSeed 0.1.59 kan genoptage afbrudt upload. Køen i Video Downloader kontrolleres før opdatering. FjordHub viser kontakt, seneste svar og en vej til genforbindelse.
+- Healthcheck kan gentage en enkelt kontrol og vise et oprydningsforslag. Windows-deling viser adgang pr. mappe. Standsede Jellyfin-installationer kan kopiere én datamappe med kontrolsum og særskilt godkendelse af skiftet.
+- Det signerede appkatalog viser version, kompatibilitet og dato for seneste kontrol. Installation kræver, at serveren bekræfter den gennemgåede udgave igen.
+
 ## 0.6.114
 
 - MediaSeed 0.1.58 viser sidste svar fra torrentklienten, VPN-profil og en vedvarende RSS-kvittering. Ældre Seedbox-links forklares i begge installationsguider.

@@ -1,3 +1,4 @@
+import { LibraryInspection } from "./library-inspection";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -233,9 +234,6 @@ export function ContainerAppSetup({ app }: { app: string }) {
       {app === "jellyfin" && registered && (
         <AppVPNDomainPanel appId={registered.id} app="jellyfin" />
       )}
-      {app === "jellyfin" && registered && status?.installation.hostId === "local" && (
-        <JellyfinLibrary running={running} />
-      )}
       <ErrorBox
         error={
           error ||
@@ -317,7 +315,13 @@ export function ContainerAppSetup({ app }: { app: string }) {
               />
             )}
           </div>
+          {app === "jellyfin" && registered && (running || status?.state === "stopped") && (
+            <LibraryInspection key={status?.state} provider="jellyfin" running={running} url={status?.url} />
+          )}
         </section>
+      )}
+      {app === "jellyfin" && registered && status?.installation.hostId === "local" && (
+        <JellyfinLibrary running={running} />
       )}
       {showSetup && (
         <>

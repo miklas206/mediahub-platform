@@ -165,3 +165,75 @@
 .fjordhub-update-row small {
   overflow-wrap: anywhere;
 }
+/* FjordHub reports the visible apps for each saved connection. */
+.fjord-directory, .fjord-target, .fjord-recovery, .fjord-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fjord-target, .fjord-recovery, .fjord-card {
+  border: 1px solid var(--line);
+  padding: 1rem;
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--surface) 92%, var(--accent) 8%);
+}
+.fjord-recovery {
+  border-inline-start: 3px solid var(--accent);
+}
+.fjord-directory p, .fjord-recovery p, .fjord-target p {
+  line-height: 1.55;
+  margin-block: .4rem;
+}
+.fjord-directory .fjord-controls {
+  display:flex;
+  align-items:end;
+  flex-wrap:wrap;
+  gap:.8rem;
+  margin: 1rem 0;
+}
+.fjord-controls label {
+  flex:1 1 11rem;
+  min-width:0;
+}
+.fjord-controls input, .fjord-controls select {
+  display:block;
+  min-height:44px;
+  max-width:100%;
+  width:100%;
+  margin-top:.4rem;
+}
+.fjord-controls > span {
+  align-self:center;
+  white-space:nowrap;
+}
+.fjord-reset { margin-block-end: 1rem; }
+.fjord-cards {
+  display:grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  align-items:start;
+  gap:.8rem;
+}
+.fjord-card {
+  display:flex;
+  flex-direction:column;
+  gap:.5rem;
+}
+.fjord-heading,.fjord-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.5rem .85rem;
+}
+.fjord-heading div { display:grid; min-width:0; flex:1; gap:.3rem; }
+.fjord-actions { justify-content:space-between; }
+.fjord-card .fjord-actions > * {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+.fjord-card .fjord-hint {
+  padding-top:.35rem;
+  border-top: 1px solid var(--line);
+}
+.fjord-card :focus-visible { outline:2px solid currentColor; outline-offset:3px; }

@@ -168,3 +168,35 @@ Plex' eksisterende image, indstillinger, VPN-netværk og NAS-mount med læseadga
 Prøvecontaineren blev slettet uden volumes; den oprindelige Plex-container blev
 bevaret stoppet. Core-opdateringen og den efterfølgende brugerhandling er ikke
 udført som en del af denne kildeudgivelse.
+
+## Kopiér Jellyfins appdata
+
+På en understøttet Linux-vært kan en administrator åbne **Indstillinger → Lager →
+Kopiér Jellyfins appdata**. Guiden følger den Jellyfin-installation, der er registreret
+i MediaHub. Den bruger værtens godkendte placeringer til appdata. Den rører hverken
+film- og seriemapper eller brugerens NAS-tilknytninger. Guiden omfatter én mappe
+med indstillinger, biblioteksindeks og cache for den administrerede Jellyfin-container
+på appnetværket. Den kræver en privat mappe ejet af appkontoen.
+
+1. Afslut afspilninger, og stop Jellyfin. Hvis containeren står stille med en gemt
+   anmodning om start, vælg **Hold Jellyfin stoppet**. En ny start kræver nu en
+   særskilt handling.
+2. Vælg et godkendt lager. Angiv en ny endelse, f.eks. `Bibliotek2`. Guiden viser
+   den præcise mappe. Tryk **Kontrollér plads og indhold**. En mappe med indhold,
+   en anden apps aktive placering, links og fremmede filer afvises. Gennemgå
+   kilde, mål, antal filer, størrelse og pladsbehov med reserve.
+3. Vælg **Opret kopi** og godkend. Det er muligt at vende tilbage til siden under
+   arbejdet. Kontrollér de matchende SHA-256-kontrolsummer. Du kan afbryde her.
+   Jellyfin beholder originalen. En eksisterende delvis kopi bevares og blokerer
+   brug af den samme målmappes navn.
+4. Vælg **Aktivér kopi**, hvis Jellyfin skal bruge den nye mappe. Agenten
+   kontrollerer begge mapper på ny, klargør en stoppet container med samme
+   image og kontrollerer den igen efter navneskiftet. Start Jellyfin særskilt
+   fra appens side, og åbn dit bibliotek.
+5. Hvis et afbrudt skift kræver hjælp, vælg **Kontrollér og gendan**. Agenten
+   afklarer først, om skiftet allerede lykkedes. Ved en ufuldstændig handling
+   forsøger den at gendanne den tidligere tilknytning. Hvis identitet eller
+   ejerforhold ikke kan bekræftes, forbliver gendannelsen åben.
+
+Den oprindelige mappe kan indeholde private oplysninger. Behold dens rettigheder.
+Guiden sletter ingen originaler og giver ingen automatisk oprydningsordre.

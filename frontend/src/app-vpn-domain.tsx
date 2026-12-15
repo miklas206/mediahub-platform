@@ -18,8 +18,19 @@ type Gateway = {
     message?: string;
   }[];
 };
-export function AppVPNDomainPanel({ appId, app = "plex" }: { appId: string; app?: "plex" | "jellyfin" }) {
-  const { data, error, reload, poll } = useData<Gateway>("/vpn-gateway");
+export function AppVPNDomainPanel({
+  appId,
+  app = "plex",
+}: {
+  appId: string;
+  app?: "plex" | "jellyfin";
+}) {
+  const {
+    data: response,
+    error,
+    reload,
+    poll,
+  } = useData<Gateway>("/vpn-gateway");
   const [draft, setDraft] = useState<{ zoneId: string; label: string } | null>(
     null,
   );
@@ -32,6 +43,23 @@ export function AppVPNDomainPanel({ appId, app = "plex" }: { appId: string; app?
     }, 10000);
     return () => clearInterval(timer);
   }, [poll]);
+  const data =
+    response && Array.isArray(response.routes) && Array.isArray(response.zones)
+      ? response
+      : undefined;
+  if (response && !data)
+    return (
+      <section className="panel app-vpn-domain">
+        <p>
+          {t(
+            "MediaVPN could not verify the domain settings. The local app is still accessible.",
+          )}
+        </p>
+        <button type="button" onClick={reload}>
+          {t("Refresh status")}
+        </button>
+      </section>
+    );
   const route = data?.routes.find(
     (row) => row.packageId === "org.mediahub." + app,
   );
@@ -54,7 +82,11 @@ export function AppVPNDomainPanel({ appId, app = "plex" }: { appId: string; app?
       setDraft(null);
       reload();
       setNotice(
-        t(app === "plex" ? "Plex domain saved. MediaVPN manages DNS and HTTPS automatically." : "Jellyfin domain saved. MediaVPN manages DNS and HTTPS automatically."),
+        t(
+          app === "plex"
+            ? "Plex domain saved. MediaVPN manages DNS and HTTPS automatically."
+            : "Jellyfin domain saved. MediaVPN manages DNS and HTTPS automatically.",
+        ),
       );
       window.dispatchEvent(new Event("apps-changed"));
     } catch (error) {
@@ -66,7 +98,13 @@ export function AppVPNDomainPanel({ appId, app = "plex" }: { appId: string; app?
   return (
     <section className="panel app-vpn-domain">
       <div className="panel-heading">
-        <h2>{t(app === "plex" ? "Plex domain through MediaVPN" : "Jellyfin domain through MediaVPN")}</h2>
+        <h2>
+          {t(
+            app === "plex"
+              ? "Plex domain through MediaVPN"
+              : "Jellyfin domain through MediaVPN",
+          )}
+        </h2>
       </div>
       <div className="phase-content">
         {(error || failure) && (
@@ -145,7 +183,9 @@ export function AppVPNDomainPanel({ appId, app = "plex" }: { appId: string; app?
                   busy || !ready || !value.zoneId || !value.label.trim()
                 }
               >
-                {t(app === "plex" ? "Save Plex domain" : "Save Jellyfin domain")}
+                {t(
+                  app === "plex" ? "Save Plex domain" : "Save Jellyfin domain",
+                )}
               </button>
               <Link className="button-link" to="/store/mediavpn">
                 {t("Open MediaVPN")}

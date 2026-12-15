@@ -6,6 +6,7 @@ from typing import Protocol
 class IntegrationSnapshot:
     status: str
     version: str | None = None
+    revision: str | None = None
     api_version: str | None = None
     capabilities: list[str] = field(default_factory=list)
     scopes: list[str] = field(default_factory=list)

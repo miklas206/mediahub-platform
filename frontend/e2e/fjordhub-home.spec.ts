@@ -166,7 +166,7 @@ for (const width of [1440, 390]) {
       page.locator(".workspace").getByText("Other FjordHub", { exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("link", { name: "Open FjordHub", exact: true }),
+      page.getByRole("link", { name: "Open FjordHub in a new tab", exact: true }),
     ).toHaveAttribute("href", "https://192.168.50.20:8443");
     await expect(
       page.getByText("Signed in as", { exact: false }),
@@ -270,6 +270,8 @@ for (const width of [1440, 390]) {
       page.getByText("Only administrators can change app launch URLs."),
     ).toBeVisible();
     await expect(input).toHaveCount(0);
+    await expect(page.getByRole("button", {name: "Disconnect", exact:true})).toHaveCount(0);
+    await expect(page.getByRole("button", {name: "Permanently remove integration", exact:true})).toHaveCount(0);
     await expect(updates.getByRole("button")).toHaveCount(0);
     viewer = false;
     await page.goto("/integrations/missing");

@@ -80,6 +80,7 @@ def test_refresh_installs_real_helper_before_capabilities_and_preserves_trust(
         "maintenance": True,
         "ownedHelperCleanup": True,
         "cacheCleanup": True,
+        "maintenanceReview": True,
     }
     assert events.index("platform_update_host.py") < events.index("host-capabilities.json")
     assert (root / "platform_update_host.py.before-source").read_text() == "old helper"

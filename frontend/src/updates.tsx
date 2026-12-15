@@ -1,3 +1,5 @@
+import { CatalogOverview } from "./signed-catalog";
+import { playbackImpact } from "./plex-impact";
 import { useConfirm } from "./confirmation-dialog";
 import { getLocale, translateText, t } from "./i18n";
 
@@ -366,9 +368,11 @@ export function UpdatesProgress({
 export function UpdatesPage({
   apps,
   appsError = "",
+  administrator = false,
 }: {
   apps: AppInfo[] | undefined;
   appsError?: string;
+  administrator?: boolean;
 }) {
   const confirm = useConfirm();
   const platform = useLoad<{ version: string }>("/system/status");
@@ -451,7 +455,7 @@ export function UpdatesPage({
     if (
       busy ||
       !(await confirm(app.packageId === "org.mediahub.plex"
-        ? t("Update Plex after playback finishes? The server saves a rollback snapshot before installation.")
+        ? (await playbackImpact(app.id)) + t("Update Plex after playback finishes? The server saves a rollback snapshot before installation.")
         : t("Update only {name}?", { name: app.name }), {
         title: app.name,
         confirmLabel: t("Install update"),
@@ -475,9 +479,10 @@ export function UpdatesPage({
 
   async function installAll() {
     if (!apps || !batchPlan.tasks.length || busy) return;
+    const plex = batchPlan.tasks.find((item) => item.kind === "plex");
     if (
       !(await confirm(
-        t("Update {apps}? The server waits for active jobs and Plex playback to finish. You can close this page. MediaHub updates last.", {
+        (plex ? await playbackImpact(plex.id) : "") + t("Update {apps}? The server waits for active jobs and Plex playback to finish. You can close this page. MediaHub updates last.", {
           apps: batchPlan.tasks.map((task) => task.name).join(", "),
         }) + (batchPlan.manual.length ? " " + t("Manual updates remain: {apps}.", {
           apps: batchPlan.manual.map((item) => item.name).join(", "),
@@ -1198,6 +1203,9 @@ export function UpdatesPage({
           </p>
         )}
       </section>
+      {administrator && (
+        <CatalogOverview plexId={apps?.find(app => !app.isMock && app.packageId === "org.mediahub.plex")?.id} />
+      )}
       <div className="updates-components">
         <UpdateCard name={t("MediaHub Core")}>
           <div className="runtime-row">

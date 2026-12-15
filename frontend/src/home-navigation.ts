@@ -1,3 +1,4 @@
+import { emptyPlexView } from "./plex-view";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { User } from "./contracts";
 
@@ -17,6 +18,7 @@ export function emptyHome(): HomeView {
 export class AccountView {
   private owner?: Pick<User, "id" | "role">;
   home = emptyHome();
+  plex = emptyPlexView();
 
   enter(user: Pick<User, "id" | "role">) {
     const changed = !!this.owner &&
@@ -28,6 +30,7 @@ export class AccountView {
   clear() {
     this.owner = undefined;
     this.home = emptyHome();
+    this.plex = emptyPlexView();
   }
 }
 

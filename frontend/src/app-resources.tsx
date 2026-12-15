@@ -389,7 +389,11 @@ export function AppResourceOverview() {
       name: string;
       memoryBytes: number | null;
       cpuCores: number | null;
-      components?: { name: string; memoryBytes: number | null; cpuCores: number | null }[];
+      components?: {
+        name: string;
+        memoryBytes: number | null;
+        cpuCores: number | null;
+      }[];
     }[];
   }>("/resources");
   const reload = data.reload;
@@ -449,11 +453,19 @@ export function AppResourceOverview() {
               "Current usage, assigned limits and recommendations for local installed apps.",
             )}
           </p>
-          <small className="muted">{t("App measurements update about once a minute. RAM excludes file cache; peak is historical usage.")}</small>
+          <small className="muted">
+            {t(
+              "App measurements update about once a minute. RAM excludes file cache; peak is historical usage.",
+            )}
+          </small>
         </div>
         <button onClick={reload}>{t("Refresh")}</button>
       </header>
-      <p className="muted">{t("The total also includes MediaHub, local support services and the operating system. App measurements refresh less often, so the figures need not add up exactly.")}</p>
+      <p className="muted">
+        {t(
+          "The total also includes MediaHub, local support services and the operating system. App measurements refresh less often, so the figures need not add up exactly.",
+        )}
+      </p>
       {(data.error || failure) && (
         <NotificationPopup tone="danger">
           {failure || data.error}
@@ -480,7 +492,9 @@ export function AppResourceOverview() {
         <p className="muted">{t("Collecting app resource measurements.")}</p>
       )}
       {data.data?.items?.length === 0 && (
-        <p className="muted">{t("No local apps with resource telemetry are installed.")}</p>
+        <p className="muted">
+          {t("No local apps with resource telemetry are installed.")}
+        </p>
       )}
       {data.data?.shared?.map((row) => (
         <div key={row.name} className="resource-shared">
@@ -496,10 +510,30 @@ export function AppResourceOverview() {
           </span>
           <small>
             {t(
-              row.name === "Shared VPN infrastructure" ? "Shared by multiple apps. Shown once; limits require coordination of the shared service." : "Local MediaHub services are measured separately from app limits.",
+              row.name === "Shared VPN infrastructure"
+                ? "Shared by multiple apps. Shown once; limits require coordination of the shared service."
+                : "Local MediaHub services are measured separately from app limits.",
             )}
           </small>
-          {!!row.components?.length && <details><summary>{t("Included services")}</summary><ul>{row.components.map((component, index) => <li key={`${component.name}-${index}`}>{t(component.name)}: {component.memoryBytes == null ? "—" : bytes(component.memoryBytes)} · {component.cpuCores == null ? "—" : `${number(component.cpuCores)} ${t("CPU cores")}`}</li>)}</ul></details>}
+          {!!row.components?.length && (
+            <details>
+              <summary>{t("Included services")}</summary>
+              <ul>
+                {row.components.map((component, index) => (
+                  <li key={`${component.name}-${index}`}>
+                    {t(component.name)}:{" "}
+                    {component.memoryBytes == null
+                      ? "—"
+                      : bytes(component.memoryBytes)}{" "}
+                    ·{" "}
+                    {component.cpuCores == null
+                      ? "—"
+                      : `${number(component.cpuCores)} ${t("CPU cores")}`}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       ))}
     </section>
@@ -517,9 +551,19 @@ export function AppResourceSettings({ appId }: { appId: string }) {
         {data.error && (
           <NotificationPopup tone="danger">{data.error}</NotificationPopup>
         )}
-        {data.data && (
-          <ResourceCard row={data.data} reload={data.reload} settings />
-        )}
+        {data.data &&
+          (data.data.id === appId &&
+          typeof data.data.packageId === "string" &&
+          Array.isArray(data.data.recommendations) ? (
+            <ResourceCard row={data.data} reload={data.reload} settings />
+          ) : (
+            <div className="actions">
+              <span>{t("Measurements unavailable")}</span>
+              <button type="button" onClick={data.reload}>
+                {t("Refresh status")}
+              </button>
+            </div>
+          ))}
       </div>
     </section>
   );

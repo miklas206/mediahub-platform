@@ -1,3 +1,5 @@
+import { LibraryInspection } from "./library-inspection";
+import { useLibraryView } from "./plex-view";
 import { useEffect, useState } from "react";
 import { FolderOpen, Plus, Save, Trash2, ArrowUp } from "lucide-react";
 import { api } from "./api";
@@ -162,11 +164,13 @@ export function PlexLibraryPaths({
 }
 
 function LibraryCard({
+  hidden,
   library,
   roots,
   busy,
   mutate,
 }: {
+  hidden: boolean;
   library: PlexLibrary;
   roots: Root[];
   busy: boolean;
@@ -200,7 +204,7 @@ function LibraryCard({
     }
   };
   return (
-    <article className="plex-library-card" aria-label={library.name}>
+    <article hidden={hidden} className="plex-library-card" aria-label={library.name}>
       <div className="panel-heading">
         <h3>{library.name}</h3>
         <span className="muted">
@@ -304,6 +308,7 @@ export function PlexLibrarySettings() {
   const { data, error, reload } = useData<Inventory>("/plex/libraries");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ message: string; error: boolean }>();
+  const view = useLibraryView(data?.libraries);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("movies");
@@ -361,6 +366,7 @@ export function PlexLibrarySettings() {
             "Attach additional NAS storage below before choosing its folders. Library folder changes do not restart Plex or move media files.",
           )}
         </p>
+        <LibraryInspection key={data?.libraries.map((row) => row.revision).join("-")} provider="plex" />
         {!data && !error && <p role="status">{t("Loading…")}</p>}
         {data && !data.available && (
           <p>
@@ -372,10 +378,20 @@ export function PlexLibrarySettings() {
         )}
         {data?.available && (
           <>
+            {data.libraries.length > 1 && (
+              <label ref={view.control} className="plex-library-filter">
+                {t("Show library")}
+                <select value={view.active} onChange={(event) => view.select(event.target.value)}>
+                  <option value="">{t("All libraries")}</option>
+                  {data.libraries.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+                </select>
+              </label>
+            )}
             <div className="plex-library-grid">
               {data.libraries.map((library) => (
                 <LibraryCard
                   key={library.id}
+                  hidden={!!view.active && view.active !== library.id}
                   library={library}
                   roots={data.roots}
                   busy={busy}

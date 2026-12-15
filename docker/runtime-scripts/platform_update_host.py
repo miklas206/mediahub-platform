@@ -120,18 +120,8 @@ class HostUpdater:
 
     @staticmethod
     def _run(args, capture=True, on_output=None):
-        if args[:3] == ["docker", "builder", "prune"]:
-            # Buildx also writes client state for prune. The service deliberately
-            # protects /root; use disposable state rather than weakening that guard.
-            with tempfile.TemporaryDirectory(prefix="mediahub-cache-cleanup-") as directory:
-                environment = {
-                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                    "HOME": directory,
-                    "DOCKER_CONFIG": directory,
-                    "BUILDX_CONFIG": str(Path(directory) / "buildx"),
-                    "DOCKER_HOST": "unix:///var/run/docker.sock",
-                }
-                return HostUpdater._run_command(args, capture, environment)
+        if args[:3] in (["docker", "builder", "prune"], ["docker", "buildx", "prune"]):
+            raise ValueError("Unscoped build cache cleanup is not supported")
         source_build = args[:2] == ["docker", "build"]
         environment = None
         if source_build:
@@ -1058,9 +1048,23 @@ class HostUpdater:
             raise ValueError("Invalid helper image identity")
         return set(references)
 
-    def _protected_image_ids(self):
+    def _protected_image_ids(self, evidence=None):
         """Protect all containers, current recipes and retained rollback identities."""
         protected = set()
+
+        def protect(image, reason):
+            protected.add(image)
+            if evidence is not None:
+                evidence.setdefault(image, set()).add(reason)
+
+        def rollback(path):
+            label = path.parent.name
+            return (
+                "rollback:" + label
+                if re.fullmatch(r"[a-f0-9]{32}(?:-attempt-[0-9]{1,3})?", label)
+                else "rollback"
+            )
+
         backups = (
             [path for path in self.backups.iterdir() if path.is_dir()]
             if self.backups.exists()
@@ -1084,19 +1088,63 @@ class HostUpdater:
                 image = self.command("docker", "image", "inspect", "--format", "{{.Id}}", reference)
                 if not LOADED_IMAGE.fullmatch(image):
                     raise ValueError("Rollback image could not be verified")
-                protected.add(image)
+                protect(image, rollback(path) if path.parent.parent == self.backups else "compose")
         for path in [
             self.root / "local-apps/vpn-helper-images.json",
             *(backup / "vpn-helper-images.json" for backup in backups),
         ]:
             if path.exists():
-                protected.update(self._helper_references(path))
+                refs = self._helper_references(path)
+                current = (
+                    self._read_json(path, 65536)["images"].values() if evidence is not None else ()
+                )
+                for image in refs:
+                    protect(
+                        image,
+                        rollback(path)
+                        if path.parent.parent == self.backups
+                        else ("current" if image in current else "previous"),
+                    )
         containers = self.command("docker", "ps", "-aq").splitlines()
-        for container in containers:
-            image = self.command("docker", "inspect", "--format", "{{.Image}}", container)
-            if not LOADED_IMAGE.fullmatch(image):
-                raise ValueError("Container image could not be verified")
-            protected.add(image)
+        if evidence is not None and containers:
+            if (
+                not all(re.fullmatch("[a-f0-9]{12}", value) for value in containers)
+                or len(containers) > 4096
+            ):
+                raise ValueError("Invalid container identity")
+            # One immutable lookup per group. Avoid two Docker CLI startups per container.
+            for start in range(0, len(containers), 128):
+                group = containers[start : start + 128]
+                results = self.command(
+                    "docker",
+                    "inspect",
+                    "--type",
+                    "container",
+                    "--format",
+                    "{{.Id}} {{.Image}} {{.State.Status}}",
+                    *group,
+                ).splitlines()
+                for expected, record in zip(group, results, strict=True):
+                    container, image, state = record.split()
+                    if (
+                        not re.fullmatch("[a-f0-9]{64}", container)
+                        or container[:12] != expected
+                        or not LOADED_IMAGE.fullmatch(image)
+                    ):
+                        raise ValueError("Container image could not be verified")
+                    kind = {
+                        "running": "running",
+                        "exited": "stopped",
+                        "created": "stopped",
+                        "paused": "paused",
+                    }.get(state, "container")
+                    protect(image, kind + ":" + expected)
+        else:
+            for container in containers:
+                image = self.command("docker", "inspect", "--format", "{{.Image}}", container)
+                if not LOADED_IMAGE.fullmatch(image):
+                    raise ValueError("Container image could not be verified")
+                protected.add(image)
         return protected
 
     @staticmethod
@@ -1227,7 +1275,7 @@ class HostUpdater:
             self._append_log("Update succeeded; some optional cleanup could not be completed")
         self.status("succeeded", 100, f"MediaHub {self.target} installed successfully")
 
-    def _cleanup_staging(self):
+    def _cleanup_staging(self, *, collect=None, approved=None):
         """Unlink only known, old updater files; never recurse into directories."""
         staging = self.updates / "staging"
         self._directory(staging, owner=10001)
@@ -1260,10 +1308,25 @@ class HostUpdater:
                     and info.st_dev == staging.stat().st_dev
                     and info.st_mtime < cutoff
                 ):
-                    path.unlink()
-                    removed += 1
+                    key = (stage.name,) + self._cache_key(path, info)
+                    if collect is not None:
+                        collect.add(key)
+                        continue
+                    if approved is not None and key not in approved:
+                        continue
+                    fd = os.open(stage, os.O_NOFOLLOW | os.O_DIRECTORY | os.O_RDONLY)
+                    try:
+                        observed = os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+                        if (stage.name,) + self._cache_key(
+                            path, observed
+                        ) != key or path.is_mount():
+                            raise ValueError("Staging file changed")
+                        os.unlink(path.name, dir_fd=fd)
+                        removed += 1
+                    finally:
+                        os.close(fd)
             # Unknown files, subdirectories, symlinks and media are left alone.
-            if not any(stage.iterdir()):
+            if collect is None and approved is None and not any(stage.iterdir()):
                 stage.rmdir()
         return removed
 
@@ -1282,45 +1345,147 @@ class HostUpdater:
         # Reload also on retries after an interrupted previous reload.
         self.command("systemctl", "daemon-reload", capture=False)
 
-    def _cleanup_build_cache(self):
-        # BuildKit retains in-use records. No image/container/volume/system prune.
-        self.command("docker", "builder", "prune", "--all", "--force", capture=False)
-
-    def _cleanup_package_cache(self):
+    def _cleanup_package_cache(self, *, collect=None, approved=None):
         """Remove completed .deb archives under APT's lock, never partial downloads."""
         root = APT_ARCHIVES
         if not root.exists():
             return 0  # Non-APT hosts have no package archive cache.
         self._directory(root, owner=0)
         removed = 0
-        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
-        with os.fdopen(os.open(root / "lock", flags, 0o640), "r+") as lock:
-            if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
-                raise ValueError("Invalid package cache lock")
-            fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with contextlib.ExitStack() as stack:
+            if collect is None:
+                flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+                lock = stack.enter_context(os.fdopen(os.open(root / "lock", flags, 0o640), "r+"))
+                if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+                    raise ValueError("Invalid package cache lock")
+                fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             device = root.stat().st_dev
             for path in root.glob("*.deb"):
                 info = path.lstat()
                 if stat.S_ISREG(info.st_mode) and info.st_dev == device and not path.is_mount():
-                    path.unlink()
-                    removed += 1
+                    key = self._cache_key(path, info)
+                    if collect is not None:
+                        collect.add(key)
+                    elif approved is None or key in approved:
+                        path.unlink()
+                        removed += 1
         return removed
 
+    @staticmethod
+    def _cache_key(path, info):
+        return (
+            path.name,
+            info.st_dev,
+            info.st_ino,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+
+    def _maintenance_plan(self, checked_at):
+        """Host-computed inventory. No path, selector or image is accepted from a browser."""
+        evidence = {}
+        protected = self._protected_image_ids(evidence)
+        trusted_helpers = (self.root / "local-apps/vpn-helper-images.json").exists()
+        listing = self.command("docker", "image", "ls", "--no-trunc", "--format", "{{json .}}")
+        identifiers = set()
+        for line in listing.splitlines():
+            record = json.loads(line)
+            if record["Repository"] in (
+                "mediahub-core",
+                "mediahub-agent",
+                "mediahub-vpn-relay",
+                "mediahub-web-gateway",
+            ) and LOADED_IMAGE.fullmatch(record["ID"]):
+                identifiers.add(record["ID"])
+        images = []
+        for image in sorted(identifiers):
+            details = json.loads(self.command("docker", "image", "inspect", image))
+            if len(details) != 1 or details[0]["Id"] != image:
+                raise ValueError("Image identity changed")
+            row = details[0]
+            tags = row.get("RepoTags") or []
+            if len(tags) != 1:
+                continue
+            owned = self._owned_helper(row)
+            reasons = set(evidence.get(image, ()))
+            if owned:
+                if not trusted_helpers:
+                    reasons.add("no-ledger")
+            else:
+                matched = re.fullmatch(
+                    r"mediahub-(core|agent):source-\d+\.\d+\.\d+-[a-f0-9]{12}", tags[0]
+                )
+                revision = (row["Config"].get("Labels") or {}).get(
+                    "org.opencontainers.image.revision"
+                )
+                if (
+                    not matched
+                    or not isinstance(revision, str)
+                    or not re.fullmatch(r"[a-f0-9]{40}", revision)
+                ):
+                    continue
+                owned = {
+                    "id": image,
+                    "component": matched[1],
+                    "tags": tags,
+                    "sourceFingerprint": revision,
+                }
+            if image in protected and not reasons:
+                raise ValueError("Missing ownership explanation")
+            images.append({**owned, "references": sorted(reasons)})
+        if len(images) > 128 or any(len(row["references"]) > 128 for row in images):
+            raise ValueError("Review too large")
+        staged, packages = set(), set()
+        self._cleanup_staging(collect=staged)
+        self._cleanup_package_cache(collect=packages)
+        data = {
+            "images": images,
+            "hasHelperLedger": trusted_helpers,
+            "checkedAt": checked_at,
+            "stagingCount": len(staged),
+            "packageCount": len(packages),
+            "cacheBytes": sum(x[-3] for x in staged) + sum(x[-3] for x in packages),
+        }
+        signed = json.dumps([data, sorted(staged), sorted(packages)], sort_keys=True).encode()
+        data["revision"] = hashlib.sha256(signed).hexdigest()
+        if len(json.dumps(data, indent=2)) > 131072:
+            raise ValueError("Review too large")
+        return data, staged, packages
+
+    def _apply_maintenance(self, plan, helper_cleanup):
+        review, staged, packages = plan
+        self._cleanup_staging(approved=staged)
+        candidates = [row for row in review["images"] if not row["references"]]
+        helpers = [row for row in candidates if row["component"] in ("vpn-relay", "vpn-gateway")]
+        helper_cleanup.update(planned=helpers, removedImageIds=[])
+        for row in candidates:
+            # Fresh inventory just before each immutable Docker operation, even for
+            # stopped containers and rollbacks created after the user reviewed it.
+            current = self._maintenance_plan(review["checkedAt"])[0]["images"]
+            if row not in current:
+                raise ValueError("Image use changed")
+            self.command("docker", "image", "rm", "--no-prune", row["id"])
+            if row in helpers:
+                helper_cleanup["removedImageIds"].append(row["id"])
+        self._cleanup_package_cache(approved=packages)
+
     def _maintenance(self, request):
-        if (
-            set(request) != {"action", "operationId"}
-            or not isinstance(request["operationId"], str)
-            or not ID.fullmatch(request["operationId"])
-        ):
+        preview = request.get("action") == "maintenance-preview"
+        keys = (
+            {"action", "operationId"}
+            if preview
+            else {"action", "operationId", "revision", "checkedAt"}
+        )
+        operation = request.get("operationId")
+        if not isinstance(operation, str) or not ID.fullmatch(operation):
             raise ValueError("Invalid maintenance request")
-        operation = request["operationId"]
         path = self.updates / "maintenance-status.json"
         running = self.updates / ("maintenance-running-" + operation + ".json")
-        os.replace(self.updates / "request.json", running)
         before = shutil.disk_usage(self.root).free
         helper_cleanup = {"planned": [], "removedImageIds": []}
 
-        def report(state, message):
+        def report(state, message, review=None):
             free = shutil.disk_usage(self.root).free
             self._atomic_json(
                 path,
@@ -1328,32 +1493,56 @@ class HostUpdater:
                     "operationId": operation,
                     "state": state,
                     "message": message,
+                    "kind": "preview" if preview else "cleanup",
                     "freeBytes": free,
                     "freeBytesBefore": before,
                     "freeBytesChange": free - before,
-                    "reclaimedBytes": max(0, free - before),
+                    "reclaimedBytes": 0 if preview else max(0, free - before),
                     "updatedAt": time.time(),
                     "helperCleanup": helper_cleanup,
+                    **({"review": review} if review else {}),
                 },
                 uid=10001,
                 gid=10001,
             )
 
+        report(
+            "running",
+            "Checking cleanup ownership and rollback references."
+            if preview
+            else "Rechecking the approved cleanup.",
+        )
+        os.replace(self.updates / "request.json", running)
         try:
-            report("running", "Cleaning unused system files; media and app data are protected.")
-            self._cleanup_staging()
-            self._cleanup_update_images()
-            self._cleanup_helper_images(helper_cleanup)
-            self._cleanup_build_cache()
-            self._cleanup_package_cache()
+            if set(request) != keys or request["action"] not in (
+                "maintenance-preview",
+                "maintenance",
+            ):
+                report("failed", "Preview the current cleanup plan before approving it.")
+                return
+            now = int(time.time())
+            checked_at = now if preview else request["checkedAt"]
+            if type(checked_at) is not int or not 0 <= now - checked_at <= 600:
+                report("failed", "Cleanup review expired. Preview it again.")
+                return
+            plan = self._maintenance_plan(checked_at)
+            if preview:
+                report("review", "Review the cleanup plan. Nothing has been removed.", plan[0])
+                return
+            if plan[0]["revision"] != request["revision"]:
+                report("failed", "Cleanup candidates or references changed. Preview them again.")
+                return
+            self._apply_maintenance(plan, helper_cleanup)
             report(
                 "succeeded",
-                "Maintenance completed. Removed old update files, verified unused MediaHub images, unused build cache and downloaded package archives. Media, app data, containers, volumes and rollback backups were preserved.",
+                "Approved update files, package archives and unused MediaHub images were cleaned. Rollback files and media were preserved.",
             )
         except Exception:
             report(
                 "failed",
-                "Maintenance stopped before completing all cleanup steps. Media and app data were preserved. Check the host updater and Docker access.",
+                "Could not verify the cleanup plan. Check Docker access, update staging and rollback references."
+                if preview
+                else "Maintenance stopped before completing all cleanup steps. Media and app data were preserved. Check the host updater and Docker access.",
             )
         finally:
             running.unlink(missing_ok=True)
@@ -1363,9 +1552,12 @@ class HostUpdater:
         operation = request.get("operationId")
         location = request.get("location")
         library = request.get("libraryLocation", "")
-        fields = {"action", "app", "operationId", "location"}
+        confirmed = request.get("confirmedCatalog")
+        fields = {"action", "app", "operationId", "location", "confirmedCatalog"}
         if (
             set(request) not in (fields, fields | {"libraryLocation"})
+            or not isinstance(confirmed, str)
+            or not re.fullmatch("[a-f0-9]{64}", confirmed)
             or not isinstance(library, str)
             or not re.fullmatch(r"[a-zA-Z0-9_-]{0,100}", library)
             or ("libraryLocation" in request and app != "mediaupload")
@@ -1398,6 +1590,8 @@ class HostUpdater:
                 operation,
                 location,
                 *([library] if library else []),
+                "--confirmed-catalog",
+                confirmed,
             )
         except subprocess.SubprocessError:
             status_path = self.updates / ("package-" + app + ".json")
@@ -1467,7 +1661,7 @@ class HostUpdater:
             if request_data.get("action") == "storage_prepare":
                 self._prepare_storage(request_data)
                 return
-            if request_data.get("action") == "maintenance":
+            if request_data.get("action") in ("maintenance", "maintenance-preview"):
                 self._maintenance(request_data)
                 return
             request, manifest, stage = self._validate_request()

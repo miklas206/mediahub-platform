@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from app_package_fetch import retrieve
+from app_package_fetch import retrieve, reviewed_entry
 from storage_host import StorageError, StorageHost
 
 
@@ -160,7 +160,12 @@ def upload_auth(root, home):
     os.replace(saved.name, root / "updates/mediaupload-library.sha256")
 
 
-def install(root, app, location_id, library_id=""):
+def install(root, app, location_id, library_id="", *, confirmed_catalog):
+    version = (root / "installed-version").read_text().strip()
+    try:
+        reviewed = reviewed_entry(app, confirmed_catalog, version)
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        raise Prerequisite("Refresh the package catalog and confirm this version again.") from exc
     approved = json.loads(Path(__file__).with_name("app-package-releases.json").read_text())[app]
     storage = StorageHost(root)
     lan = str(ipaddress.IPv4Address(storage.policy()["lan"]))
@@ -171,6 +176,10 @@ def install(root, app, location_id, library_id=""):
             (Path("/dev") / n).is_char_device() for n in ("nvidia0", "nvidiactl", "nvidia-uvm")
         ):
             raise Prerequisite("Prepare a compatible NVIDIA GPU on this Plex host first.")
+        try:
+            storage.gpu_compatibility()
+        except StorageError as error:
+            raise Prerequisite(str(error)) from None
     video_home = root / "local-apps/videodownloader"
     upload_home = Path("/opt/mediaupload-docker")
     existing = (
@@ -202,12 +211,10 @@ def install(root, app, location_id, library_id=""):
         raise Prerequisite("Check ownership of the app package directory.")
     receipt = packages / (app + "-installed")
     installed = receipt.read_text().strip() if receipt.is_file() else None
+    release = retrieve(app, packages, approved, version, installed, reviewed=reviewed)
     pending_login = packages / (app + "-first-login.pending")
     if app != "plex-gpu-transcoder" and not existing:
         pending_login.touch(mode=0o600, exist_ok=True)
-    release = retrieve(
-        app, packages, approved, (root / "installed-version").read_text().strip(), installed
-    )
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     if app == "plex-gpu-transcoder":
         command = [
@@ -294,12 +301,19 @@ if __name__ == "__main__":
     parser.add_argument("operation")
     parser.add_argument("location", nargs="?", default="")
     parser.add_argument("library", nargs="?", default="")
+    parser.add_argument("--confirmed-catalog", required=True)
     args = parser.parse_args()
     if os.geteuid() or not re.fullmatch(r"[a-f0-9]{32}", args.operation):
         parser.error("Invalid host operation")
     try:
         write_status(args.root, args.app, args.operation, state="running")
-        result = install(args.root, args.app, args.location, args.library)
+        result = install(
+            args.root,
+            args.app,
+            args.location,
+            args.library,
+            confirmed_catalog=args.confirmed_catalog,
+        )
         write_status(args.root, args.app, args.operation, state="succeeded", **result)
     except (Prerequisite, StorageError, OSError, ValueError, subprocess.SubprocessError) as error:
         message = (

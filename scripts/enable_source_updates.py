@@ -102,6 +102,7 @@ def enable(root, repository=None):
                 "maintenance": True,
                 "ownedHelperCleanup": True,
                 "cacheCleanup": True,
+                "maintenanceReview": True,
             },
             uid=0,
             gid=0,

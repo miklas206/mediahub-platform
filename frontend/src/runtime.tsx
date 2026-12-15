@@ -1,3 +1,4 @@
+import { playbackImpact } from "./plex-impact";
 import type { AppInfo } from "./contracts";
 import { AppSettingsPage } from "./app-settings";
 import { PlexGPUPanel } from "./plex-gpu-runtime";
@@ -18,7 +19,7 @@ import {
 import { PortReachability } from "./port-reachability";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Cloud, HardDrive, ShieldCheck, Server } from "lucide-react";
 import { useLoad, Panel, ErrorBox } from "./phase2";
 import { bytes, uptime } from "./format";
@@ -46,6 +47,9 @@ export type Runtime = {
     memoryUsedMiB?: number | null; memoryTotalMiB?: number | null;
     temperature?: number | null; activeJobs: number | null;
     activePlaybacks?: number | null;
+    driver?: string | null;
+    lastTestAt?: number | null;
+    testDriver?: string | null;
     playbackAvailable?: boolean | null;
     bufferSeconds?: number | null;
     playbacks?: PlexGPUSession[];
@@ -676,6 +680,8 @@ function PlexPanel({
               }
             />
           </dl>
+          <p className="muted">{t("Direct playback uses the original video. Transcoding adapts media to the player, bandwidth or subtitles.")}</p>
+          {(p?.transcodingStreams ?? 0) > 0 && <a href="#plex-acceleration">{t("High CPU use? Check GPU acceleration.")}</a>}
         </Panel>
         <Panel title={t("Secure remote access")}>
           <div className="runtime-panel-title">
@@ -998,7 +1004,8 @@ export function RemoteRuntimeLogs({ appId }: { appId: string }) {
     </Panel>
   );
 }
-export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsError?: string }) {
+export function AppRuntimePage({ apps, appsError, administrator=false }: { apps?: AppInfo[]; appsError?: string; administrator?: boolean }) {
+  const {hash}=useLocation();
   const gpuExtension = apps?.find((app) => !app.isMock && app.packageId === "org.mediahub.plex-gpu-transcoder");
   const confirm = useConfirm();
   const { appId } = useParams();
@@ -1008,6 +1015,12 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
     appId || "",
   );
   const View = data && views[data.view];
+  useEffect(()=>{
+    if (data?.view!=="plex" || hash!=="#plex-acceleration")return;
+    const target=document.getElementById("plex-acceleration");
+    target?.scrollIntoView({block:"center"});
+    target?.focus({preventScroll:true});
+  },[hash,data?.view,appId]);
   const [busy, setBusy] = useState(false),
     [actionError, setActionError] = useState("");
   const [updateResult, setUpdateResult] = useState(""),
@@ -1097,7 +1110,7 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
           ? t(
               "Restore the previous Plex version and database? Media files are not changed.",
             )
-          : t(
+          : (await playbackImpact(appId || "")) + t(
               "Update Plex after playback finishes? The server saves a rollback snapshot before installation.",
             ),
         { title: "Confirm Plex update" },
@@ -1135,13 +1148,13 @@ export function AppRuntimePage({ apps, appsError }: { apps?: AppInfo[]; appsErro
       )}
       {data?.view === "plex" && (
         <Panel title={t("Plex extensions")}>
-          <h3>Plex GPU Transcoder</h3>
+          <h3 id="plex-acceleration" tabIndex={-1}>Plex GPU Transcoder</h3>
           {appsError || !apps ? <p>{t("Status unavailable")}</p> : gpuExtension ? (
             <Link to={`/apps/${encodeURIComponent(gpuExtension.id)}`}>{t("View transcoder status")}</Link>
           ) : (
             <p>{t("Optional GPU acceleration requires a compatible NVIDIA GPU. A server administrator can install the extension on this Plex host. Plex can also run on its own.")}</p>
           )}
-          {!!apps && !appsError && <PackageSetup app="plex-gpu-transcoder" installed={!!gpuExtension} />}
+          {administrator && !!apps && !appsError && <PackageSetup app="plex-gpu-transcoder" installed={!!gpuExtension} />}
         </Panel>
       )}
       {data?.view === "plex" && <PlexAccountSetup />}

@@ -37,6 +37,20 @@ type UpdateView = {
   polled_at?: string;
 };
 
+// App status can be unavailable independently of the rest of the snapshot.
+export function requireUpdateView(view: UpdateView) {
+  const record = (value: unknown) =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+  if (!record(view) || !record(view.app_info) || !record(view.updates) ||
+    typeof view.app_info_stale !== "boolean" ||
+    Object.values(view.app_info).some(item => !record(item) || typeof item.name !== "string" || !record(item.permissions)) ||
+    !Object.values(view.updates).every(record)
+  ) {
+    throw new Error(t("Update status unavailable"));
+  }
+  return view;
+}
+
 export function FjordHubIcon({
   row,
   appId,
@@ -135,7 +149,7 @@ export function FjordHubUpdates({
             controller.signal,
           );
           if (!stopped) {
-            current.current = result;
+            current.current = requireUpdateView(result);
             setView(result);
             setError(result.error || "");
           }
@@ -206,7 +220,7 @@ export function FjordHubUpdates({
         "POST",
         {},
       );
-      setView(result);
+      setView(requireUpdateView(result));
       setError(result.error || "");
     } catch (e) {
       setError((e as Error).message);

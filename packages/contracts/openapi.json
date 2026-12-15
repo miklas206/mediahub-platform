@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MediaHub API",
-    "version": "0.6.114"
+    "version": "0.6.115"
   },
   "paths": {
     "/api/v1/users": {
@@ -363,6 +363,24 @@
               "type": "boolean",
               "default": true,
               "title": "Include Health"
+            }
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 150
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Only"
             }
           }
         ],
@@ -1053,6 +1071,42 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/maintenance/cleanup": {
+      "post": {
+        "summary": "Approve Cleaning",
+        "operationId": "approve_cleaning_api_v1_maintenance_cleanup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -2336,6 +2390,47 @@
         },
         "responses": {
           "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/inspection/{provider}": {
+      "post": {
+        "summary": "Library Inspection",
+        "operationId": "library_inspection_api_v1_library_inspection__provider__post",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "plex",
+                "jellyfin"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -5333,12 +5428,40 @@
       "get": {
         "summary": "Storage Locations",
         "operationId": "storage_locations_api_v1_storage_locations_get",
+        "parameters": [
+          {
+            "name": "only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Only"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -5348,14 +5471,14 @@
         "summary": "Register Location",
         "operationId": "register_location_api_v1_storage_locations_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/StorageInput"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -6263,6 +6386,56 @@
         }
       }
     },
+    "/api/v1/container-apps/jellyfin/storage-copy": {
+      "get": {
+        "summary": "Copy Status",
+        "operationId": "copy_status_api_v1_container_apps_jellyfin_storage_copy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Copy Action",
+        "operationId": "copy_action_api_v1_container_apps_jellyfin_storage_copy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageCopyCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/container-apps/{app}/install-options": {
       "get": {
         "summary": "Options",
@@ -6473,6 +6646,106 @@
         },
         "responses": {
           "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app-packages/catalog": {
+      "get": {
+        "summary": "Catalog",
+        "operationId": "catalog_api_v1_app_packages_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app-packages/catalog/refresh": {
+      "post": {
+        "summary": "Catalog Refresh",
+        "operationId": "catalog_refresh_api_v1_app_packages_catalog_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app-packages/video-downloader/activity": {
+      "get": {
+        "summary": "Video Activity",
+        "operationId": "video_activity_api_v1_app_packages_video_downloader_activity_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app-packages/plex-gpu-transcoder/compatibility": {
+      "post": {
+        "summary": "Compatibility",
+        "operationId": "compatibility_api_v1_app_packages_plex_gpu_transcoder_compatibility_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app-packages/plex-gpu-transcoder/versions": {
+      "post": {
+        "summary": "Gpu Versions",
+        "operationId": "gpu_versions_api_v1_app_packages_plex_gpu_transcoder_versions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdapterVersions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -6802,6 +7075,43 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage-control/shares/{name}/access": {
+      "get": {
+        "summary": "Share Access",
+        "operationId": "share_access_api_v1_storage_control_shares__name__access_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7800,6 +8110,42 @@
         }
       }
     },
+    "/api/v1/integrations/fjordhub/connect": {
+      "post": {
+        "summary": "Connect",
+        "operationId": "connect_api_v1_integrations_fjordhub_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/fjordhub": {
       "post": {
         "summary": "Save",
@@ -8054,6 +8400,43 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{identifier}/reconnect": {
+      "post": {
+        "summary": "Reconnect",
+        "operationId": "reconnect_api_v1_integrations__identifier__reconnect_post",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8708,6 +9091,30 @@
   },
   "components": {
     "schemas": {
+      "AdapterVersions": {
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdapterVersions"
+      },
       "AddTorrent": {
         "properties": {
           "magnet": {
@@ -9029,6 +9436,32 @@
           "password"
         ],
         "title": "Bootstrap"
+      },
+      "CleanupApproval": {
+        "properties": {
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Revision"
+          },
+          "checkedAt": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Checkedat"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "checkedAt",
+          "confirm"
+        ],
+        "title": "CleanupApproval"
       },
       "ClientImport": {
         "properties": {
@@ -11666,6 +12099,80 @@
         ],
         "title": "StartUpdateQueue"
       },
+      "StorageCopyCommand": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "check",
+              "copy",
+              "cancel",
+              "activate",
+              "recover"
+            ],
+            "title": "Action"
+          },
+          "storageId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9._:-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storageid"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operationid"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "StorageCopyCommand"
+      },
       "StorageInput": {
         "properties": {
           "name": {
@@ -12174,6 +12681,11 @@
       },
       "mediahub__app_packages__Selection": {
         "properties": {
+          "confirmedCatalog": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Confirmedcatalog"
+          },
           "libraryLocation": {
             "type": "string",
             "maxLength": 100,
@@ -12191,6 +12703,9 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "confirmedCatalog"
+        ],
         "title": "Selection"
       },
       "mediahub__cloudflare_management__Credentials": {

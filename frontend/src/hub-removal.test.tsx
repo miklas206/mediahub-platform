@@ -57,10 +57,11 @@ const app: AppInfo = {
   health: { status: "healthy", summary: "Ready", lastChecked: "", checks: [] },
 };
 
-function home(apps: AppInfo[]) {
+function home(apps: AppInfo[], administrator = false) {
   return renderToStaticMarkup(
     <MemoryRouter>
       <HubHome
+        administrator={administrator}
         apps={apps}
         appsError=""
         integrations={[]}
@@ -71,6 +72,13 @@ function home(apps: AppInfo[]) {
 }
 
 describe("removal on home cards", () => {
+  it("only offers admin package management to administrators", () => {
+    for (const name of ["MediaUpload", "Video Downloader"]) {
+      expect(home([])).not.toContain(name);
+      expect(home([], true)).toContain(name);
+    }
+  });
+
   it("renders a red-styled, named removal button beside the app settings", () => {
     setLanguage("da");
     const html = home([app]);

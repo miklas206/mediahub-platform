@@ -1620,7 +1620,7 @@ test("Danish maintenance cards translate dynamic health messages", async ({
     }),
   );
   await page.goto("/settings");
-  await page.getByRole("tab", { name: "Vedligeholdelse", exact: true }).click();
+  await page.getByRole("tab", { name: "Healthcheck", exact: true }).click();
   const cards = page.locator(".maintenance-card");
   await expect(
     cards.getByText("Version 0.4.29 svarer.", { exact: true }),

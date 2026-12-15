@@ -78,6 +78,26 @@ private LAN address. It does not enable SMB1, guest access, router forwarding or
 an Internet domain. A running service is not proof that a Windows PC has verified
 access; follow the guide from the actual PC.
 
+## Check a Windows share
+
+In **Settings → Storage → Windows network drives**, choose **Check access** for
+one share. The share setting is the configured maximum. The dated reading
+shows directory permissions as Samba's mapped account for the share root and
+each approved child folder. A share can allow writing while its root only
+allows browsing. In that case copy the path of a writable child folder.
+
+MediaHub checks the expected disk, the owned running SMB container, its bind
+mount and the directory identity. It creates no file and never changes the
+password or permissions. A disconnected disk or an identity mismatch gives
+unknown access. Reconnect the original disk or NAS and repeat the check.
+
+On the Windows PC, press **Win + E**, paste the copied UNC path and sign in
+as `mediahub`. If Windows has saved another account for this host, save open
+files and reconnect only that host with the correct account. In an approved
+writable folder, create a new uniquely named text file with File Explorer.
+Save one test line, reopen it, verify the line and delete only your file.
+For a read-only share, limit this check to listing the directory.
+
 ## Troubleshooting
 
 | Symptom | Next step |

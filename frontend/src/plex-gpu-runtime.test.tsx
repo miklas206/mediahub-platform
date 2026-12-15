@@ -86,3 +86,23 @@ it("retains playback details while marking the observation stale", () => {
   expect(stale).toContain("Last observation");
   expect(stale).not.toContain("Previous film");
 });
+
+it("reports an observed driver, last NVENC trial, preparation time and the fallback reason", () => {
+  const gpu = {
+    ...report.gpu!,
+    activePlaybacks: 1,
+    playbackAvailable: true,
+    driver: "550.163.01",
+    lastTestAt: 1697311111,
+    testDriver: "550.163.01",
+    playbacks: [{ id: "p", media: "Skagen", status: "playing", live: true, reason: "audio", queueSeconds: 1.5 }],
+    jobs: [{ id: "q", media: "Test", status: "starting", queueSeconds: 7 }],
+  };
+  const page = renderToStaticMarkup(<PlexGPUPanel report={{ ...report, gpu }} />);
+  expect(page).toContain("550.163.01");
+  expect(page).toContain("Last successful NVENC test");
+  expect(page).toContain("The audio format requires the Plex transcoder.");
+  expect(page).toContain("Longest wait before encoding");
+  const stale = renderToStaticMarkup(<PlexGPUPanel report={{ ...report, gpu, observationHealth: "healthy" }} />);
+  expect(stale).not.toContain("Longest wait before encoding");
+});

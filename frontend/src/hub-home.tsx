@@ -403,12 +403,14 @@ export function buildHubEntries({
 }
 
 export function HubHome({
+  administrator = false,
   homeView,
   apps,
   appsError,
   integrations,
   integrationsError,
 }: {
+  administrator?: boolean;
   homeView?: HomeView;
   apps: AppInfo[] | undefined;
   appsError: string;
@@ -431,8 +433,8 @@ export function HubHome({
   );
   const mediaseed = usePageSnapshot<MediaSeedStatus>("/mediaseed/status", 30000, probe);
   const mediavpn = usePageSnapshot<MediaSeedStatus>("/mediavpn/status", 30000, probe);
-  const mediaUpload = usePageSnapshot<PackageStatus>("/app-packages/mediaupload", 15000, probe);
-  const videoDownloader = usePageSnapshot<PackageStatus>("/app-packages/video-downloader", 15000, probe);
+  const mediaUpload = usePageSnapshot<PackageStatus>("/app-packages/mediaupload", 15000, probe && administrator);
+  const videoDownloader = usePageSnapshot<PackageStatus>("/app-packages/video-downloader", 15000, probe && administrator);
   const reloadDeployment = deployment.reload;
   const reloadMediaSeed = mediaseed.reload;
   const reloadMediaVPN = mediavpn.reload;
@@ -446,8 +448,10 @@ export function HubHome({
       reloadDeployment();
       reloadMediaSeed();
       reloadMediaVPN();
-      reloadUpload();
-      reloadDownloader();
+      if (administrator) {
+        reloadUpload();
+        reloadDownloader();
+      }
     };
     window.addEventListener("apps-changed", refresh);
     window.addEventListener("integrations-changed", refresh);
@@ -455,7 +459,7 @@ export function HubHome({
       window.removeEventListener("apps-changed", refresh);
       window.removeEventListener("integrations-changed", refresh);
     };
-  }, [reloadMetadata, reloadDeployment, reloadMediaSeed, reloadMediaVPN, reloadUpload, reloadDownloader]);
+  }, [administrator, reloadMetadata, reloadDeployment, reloadMediaSeed, reloadMediaVPN, reloadUpload, reloadDownloader]);
   const entries = buildHubEntries({
     catalog: catalog.data || [],
     apps: registeredApps,
@@ -471,7 +475,7 @@ export function HubHome({
   });
   const cards: HubEntry[] = [
     ...entries,
-    ...([
+    ...(administrator ? ([
       ["mediaupload", "MediaUpload", "Prepare media and upload attachments from a read-only library.", "Media", mediaUpload],
       ["video-downloader", "Video Downloader", "Download videos to a folder on your server.", "Downloads", videoDownloader],
     ] as const).map(([id, name, description, category, snapshot]) => {
@@ -491,9 +495,9 @@ export function HubHome({
         observedAt: snapshot.data?.observedAt,
         status: availability.status,
         statusLabel: availability.label,
-        action: configured ? "Manage app" : "Install and update",
+        action: configured ? "Manage app" : "View package",
       };
-    }),
+    }) : []),
     {
       id: "healthcheck",
       name: "Healthcheck",

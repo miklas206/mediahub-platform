@@ -142,7 +142,9 @@ def refresh_host_updater(root, source):
     if capabilities.is_symlink():
         raise ValueError("Unsafe host capability metadata")
     value = json.loads(capabilities.read_text()) if capabilities.exists() else {}
-    value.update(ownedHelperCleanup=True, maintenance=True)
+    # The reviewed helper supplies the preview on both installation paths.
+    # Only an actual host run can grant access to the package cache.
+    value.update(ownedHelperCleanup=True, maintenance=True, maintenanceReview=True)
     if on_host:
         value["cacheCleanup"] = True
     descriptor, temporary = tempfile.mkstemp(prefix=".capabilities-", dir=capabilities.parent)
@@ -881,6 +883,7 @@ def prepare_storage_host(root, lan, source, locations):
             Path(temporary).unlink(missing_ok=True)
     else:
         value["publicAppPackages"] = True
+        value["signedAppCatalog"] = True
     value["storageController"] = True
     value["storageControllerRevision"] = hashlib.sha256(content + module_content).hexdigest()
     capabilities.write_text(json.dumps(value))

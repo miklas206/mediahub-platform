@@ -159,6 +159,8 @@ class PlexGPUSession(PublicModel):
     status: str = Field(default="", max_length=32)
     playbackMode: str | None = Field(default=None, max_length=32)
     encoder: str | None = Field(default=None, max_length=180)
+    queueSeconds: float | None = Field(default=None, ge=0, le=86400)
+    reason: str | None = Field(default=None, pattern=r"^(audio|subtitle|codec|hdr|fallback)$")
     started: float | None = Field(default=None, ge=0, le=4102444800)
     position: int | None = Field(default=None, ge=0, le=864000000)
     duration: int | None = Field(default=None, ge=0, le=864000000)
@@ -173,6 +175,9 @@ class PlexGPUSession(PublicModel):
 
 
 class PlexGPUStatus(PublicModel):
+    driver: str | None = Field(default=None, pattern=r"^[0-9.]{3,48}$")
+    lastTestAt: int | None = Field(default=None, ge=1, le=4102444800)
+    testDriver: str | None = Field(default=None, pattern=r"^[0-9.]{3,48}$")
     hdrToneMapping: bool = False
     name: str = ""
     linked: bool = False

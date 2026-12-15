@@ -25,6 +25,7 @@ from agent.install_files import read_json, save_json
 from agent.install_images import publisher_reference, pull_latest
 from agent.plex_control import PlexControl
 from agent.plex_install import PlexInstallPolicy
+from agent.storage_copy import AppDataCopy, folder_name
 
 
 class ContainerStorage(StrictModel):
@@ -78,6 +79,7 @@ class ContainerApps:
         self.network_lock = asyncio.Lock()
         self.tasks = {}
         self.operations = {}
+        self.storage_copy = AppDataCopy(self)
         self.storage_control = PlexControl(None, socket)
         self.shared_vpn = None
 
@@ -116,6 +118,10 @@ class ContainerApps:
         return self.state_dir / ("container-app-" + app + ".json")
 
     def record(self, app):
+        if app == "jellyfin" and self.storage_copy.pending():
+            raise DomainError(
+                "app_copy_recovery", "The handover needs recovery. Keep Jellyfin stopped.", 409
+            )
         try:
             return read_json(self.record_path(app))
         except FileNotFoundError:
@@ -209,7 +215,7 @@ class ContainerApps:
             ],
         }
 
-    async def build_plan(self, spec):
+    async def build_plan(self, spec, *, data_folder=None):
         policy, definition = self.policy(), self.app(spec.app)
         if spec.hostId != policy.hostId:
             raise DomainError("container_host_mismatch", "Host does not match approved policy", 409)
@@ -219,6 +225,9 @@ class ContainerApps:
         if set(spec.storageIds) - slots.keys():
             raise DomainError("invalid_mapping", "Unknown storage slot", 400)
         mounts = []
+        selection = self.record(spec.app) if spec.app == "jellyfin" else None
+        if data_folder is not None:
+            selection = {"appDataFolder": data_folder, "installation": spec.model_dump()}
         roots = [Path(root) for root in (*policy.requiredMounts, *policy.requiredFilesystemUuids)]
         for slot, (target, read_only, required) in slots.items():
             identifier = spec.storageIds.get(slot)
@@ -239,7 +248,7 @@ class ContainerApps:
             if not os.access(path, os.R_OK | (0 if read_only else os.W_OK)):
                 raise DomainError("storage_denied", "Storage permissions are insufficient", 409)
             if slot == "appdata":
-                path = path / ("mediahub-" + spec.app)
+                path = path / folder_name(spec.app, identifier, selection)
                 if path.exists() and (path.resolve() != path or not path.is_dir()):
                     raise DomainError(
                         "unsafe_storage", "App configuration directory is unsafe", 409
@@ -321,6 +330,14 @@ class ContainerApps:
         ).hexdigest()
         return {
             "name": name,
+            **(
+                {"appDataFolder": selection["appDataFolder"]}
+                if selection
+                and selection.get("appDataFolder")
+                and selection["installation"]["storageIds"]["appdata"]
+                == spec.storageIds.get("appdata")
+                else {}
+            ),
             "container": container,
             "planDigest": digest,
             "installation": spec.model_dump(exclude_none=True),
@@ -403,8 +420,8 @@ class ContainerApps:
         mounts = container["HostConfig"]["Mounts"]
         config_mounts = [m for m in mounts if m["Target"] == "/config"]
         allowed = {
-            Path(choice.path) / ("mediahub-" + app)
-            for choice in policy.storage.values()
+            Path(choice.path) / folder_name(app, key, self.record(app))
+            for key, choice in policy.storage.items()
             if choice.kind == "appdata"
         }
         if len(config_mounts) != 1 or Path(config_mounts[0]["Source"]) not in allowed:
@@ -615,6 +632,11 @@ class ContainerApps:
         return {
             "health": health,
             "state": state,
+            **(
+                {"activeAppDataId": record["installation"]["storageIds"]["appdata"]}
+                if record and record.get("appDataFolder")
+                else {}
+            ),
             "startedAt": started_at,
             "installationId": "mediahub-" + app,
             "observedAt": time.time(),
@@ -638,8 +660,8 @@ class ContainerApps:
         mounts = record["container"]["HostConfig"]["Mounts"]
         configs = [m for m in mounts if m["Target"] == "/config"]
         allowed = {
-            Path(c.path) / ("mediahub-" + app)
-            for c in policy.storage.values()
+            Path(c.path) / folder_name(app, key, record)
+            for key, c in policy.storage.items()
             if c.kind == "appdata"
         }
         if len(configs) != 1 or Path(configs[0]["Source"]) not in allowed:
@@ -777,6 +799,7 @@ class ContainerApps:
             await asyncio.sleep(5)
 
     async def close(self):
+        await self.storage_copy.close()
         for task in self.tasks.values():
             if not task.done():
                 task.cancel()

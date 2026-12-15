@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
 import { Panel } from "./phase2";
 
 export type PlexGPUSession = {
@@ -10,6 +10,8 @@ export type PlexGPUSession = {
   status: string;
   playbackMode?: string | null;
   encoder?: string | null;
+  queueSeconds?: number | null;
+  reason?: string | null;
   started?: number | null;
   position?: number | null;
   duration?: number | null;
@@ -63,10 +65,27 @@ function SessionDetails({ row }: { row: PlexGPUSession }) {
       : Object.hasOwn(states, row.status)
         ? states[row.status]
         : "Not observed";
+  const reasons: Record<string, string> = {
+    audio: "The audio format requires the Plex transcoder.",
+    subtitle: "These subtitles need the Plex transcoder.",
+    hdr: "This HDR format cannot use GPU conversion.",
+    codec: "This format needs the Plex transcoder.",
+    fallback: "Plex took over transcoding. Check the format and GPU access.",
+    direct_play:
+      "Direct playback uses the original video without GPU conversion.",
+    direct_stream: "Direct Stream repackages the video without encoding it.",
+    transcode:
+      "GPU use is unconfirmed. Audio may be handled separately by the CPU.",
+  };
+  const reason = row.reason || row.playbackMode || "";
   const details = [
     row.player,
     row.user,
     row.encoder,
+    row.queueSeconds != null &&
+      t("Wait before encoding · {seconds} s", {
+        seconds: row.queueSeconds.toLocaleString(getLocale()),
+      }),
     row.usingGpu && !row.encoder && t("GPU"),
     row.speed && t("{speed} encoding speed", { speed: row.speed }),
     row.segments != null && t("{count} segments", { count: row.segments }),
@@ -87,6 +106,11 @@ function SessionDetails({ row }: { row: PlexGPUSession }) {
           .filter(Boolean)
           .join(" · ")}
       </div>
+      {!row.usingGpu &&
+        !row.encoder?.startsWith("NVIDIA") &&
+        Object.hasOwn(reasons, reason) && (
+          <p className="muted">{t(reasons[reason])}</p>
+        )}
       {details.length > 0 && <p className="muted">{details.join(" · ")}</p>}
       {row.duration != null && row.duration > 0 && row.position != null && (
         <div className="plex-gpu-progress">

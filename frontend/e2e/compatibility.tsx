@@ -1,3 +1,4 @@
+import { PageLayout, LayoutGroup } from "../src/page-layout";
 import {
   IntegrationAppLinks,
   IntegrationAppCard,
@@ -42,7 +43,22 @@ function IntegrationCards() {
     </>
   );
 }
+function LegacyIntegrationDashboard() {
+  const { data } = useData<Integration[]>("/integrations");
+  if (!data) return null;
+  return (
+    <PageLayout storageKey="qa-fjord-dashboard">
+      <IntegrationAppLinks items={data} />
+      <LayoutGroup id="control-services" className="service-overview">
+        {data.map(row => (
+          <FjordFlixDashboardCard key={row.id} title={"FjordFlix · " + row.name} row={row} />
+        ))}
+      </LayoutGroup>
+    </PageLayout>
+  );
+}
 const views = {
+  integrationDashboard: <LegacyIntegrationDashboard />,
   integrations: <IntegrationCards />,
   readOnlyIntegration: (
     <Routes>
@@ -76,7 +92,7 @@ api<{ csrf: string }>("/auth/me").then((me) => {
     </NotificationProvider>
   );
   createRoot(document.getElementById("root")!).render(
-    view === "integrations" || view === "readOnlyIntegration" ? (
+    view === "integrations" || view === "integrationDashboard" || view === "readOnlyIntegration" ? (
       <MemoryRouter initialEntries={["/integrations/hub"]}>
         {content}
       </MemoryRouter>

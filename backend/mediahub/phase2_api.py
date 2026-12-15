@@ -303,10 +303,13 @@ async def create_directory(body: PathBody, request: Request, user=Depends(authen
 
 
 @router.get("/storage/locations")
-async def storage_locations(request: Request, user=Depends(authenticated)):
+async def storage_locations(request: Request, user=Depends(authenticated), only: str | None = None):
     svc = services(request)
     with svc.sessions() as db:
-        records = db.scalars(select(StorageLocation)).all()
+        statement = select(StorageLocation)
+        if only is not None:
+            statement = statement.where(StorageLocation.id == only)
+        records = db.scalars(statement).all()
     items = []
     for record in records:
         try:

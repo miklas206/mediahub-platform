@@ -2,13 +2,15 @@
 
 import hmac
 import re
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import select
 
 from mediahub.api import administrator, result, services
 from mediahub.apps.library import LibraryKey, LibraryRequest, LibrarySource, fingerprint
 from mediahub.container_apps_api import target
-from mediahub.db import User
+from mediahub.db import Setting, User
 from mediahub.errors import DomainError
 from mediahub.sso import session_identity
 
@@ -97,6 +99,25 @@ async def upload_sources(svc, request):
             root=fingerprint(source.removesuffix("/MediaUpload")),
         )
     ]
+
+
+@router.post("/library/inspection/{provider}", dependencies=[Depends(administrator)])
+async def library_inspection(provider: Literal["plex", "jellyfin"], request: Request):
+    if request.url.scheme != "https":
+        raise DomainError("https_required", "Use HTTPS for media libraries", 403)
+    if provider == "plex":
+        from mediahub.plex_api import account_target
+
+        client = account_target(request)
+    else:
+        with services(request).sessions() as db:
+            binding = db.scalar(
+                select(Setting).where(Setting.key == "container_installation_jellyfin")
+            )
+            if not binding:
+                raise DomainError("not_installed", "Install this app first", 409)
+            client = target(request, binding.value["hostId"])
+    return result(await client.request("POST", f"/v1/library/inspection/{provider}"))
 
 
 @router.post("/sso/libraries/{app}")

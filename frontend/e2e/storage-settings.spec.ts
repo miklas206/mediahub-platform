@@ -67,7 +67,16 @@ for (const width of [1440, 390, 320]) {
         data = { count: 0, items: [], notifications: [] };
       else if (path === "/fjordhub/deployment") data = null;
       else if (path === "/storage-control") data = inventory;
-      else if (path === "/storage-control/nas") {
+      else if (path === "/storage-control/shares/MediaHub/access") {
+        expect(route.request().method()).toBe("GET");
+        const access = {
+          status: "ready",
+          canRead: true,
+          canWrite: false,
+          checkedAt: Math.floor(Date.now() / 1000),
+        };
+        data = { ...access, folders: [{ storageId: "movies", ...access }] };
+      } else if (path === "/storage-control/nas") {
         const body = route.request().postDataJSON();
         writes.push({ path, body });
         inventory.nas.push({
@@ -132,6 +141,17 @@ for (const width of [1440, 390, 320]) {
       .getByLabel("Windows sharing password", { exact: true })
       .fill("synthetic-smb-password");
     await windows.getByRole("button", { name: "Create Windows share" }).click();
+    const approval = page.getByRole("dialog", { name: "Create Windows share" });
+    await expect(approval).toContainText("/mnt/media");
+    await expect(approval).toContainText("Read-only access");
+    await expect(approval).not.toContainText("synthetic-smb-password");
+    await page.keyboard.press("Escape");
+    await expect(approval).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+    await windows.getByRole("button", { name: "Create Windows share" }).click();
+    await approval
+      .getByRole("button", { name: "Create Windows share" })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Windows network drives" }),
     ).toBeVisible();
@@ -144,6 +164,16 @@ for (const width of [1440, 390, 320]) {
     await expect(page.locator(".storage-guide")).toContainText(
       "Map network drive",
     );
+    await page
+      .getByRole("button", { name: "Check access", exact: true })
+      .click();
+    const child = page.locator(".windows-child");
+    await expect(child).toContainText("Movies");
+    await expect(child.locator(".storage-unc")).toContainText(
+      String.raw`\\192.168.1.15\MediaHub\movies`,
+    );
+    await expect(child).toContainText("Yes");
+    await expect(child).toContainText("No");
     expect(writes).toHaveLength(2);
     expect(writes[0].body.readOnly).toBe(true);
     expect(writes[1].body.readOnly).toBe(true);

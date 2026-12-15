@@ -45,22 +45,32 @@ def test_maintenance_limits_docker_cleanup_and_reports_failure(tmp_path, monkeyp
     commands = []
     updater = HostUpdater(tmp_path, runner=lambda args, **kwargs: commands.append(args) or "")
     updater.updates.mkdir()
-    request = {"action": "maintenance", "operationId": OPERATION}
+    request = {
+        "action": "maintenance",
+        "operationId": OPERATION,
+        "revision": "e" * 64,
+        "checkedAt": int(host_module.time.time()),
+    }
+    monkeypatch.setattr(
+        updater,
+        "_maintenance_plan",
+        lambda at: ({"revision": "e" * 64, "images": []}, set(), set()),
+    )
     (updater.updates / "request.json").write_text(json.dumps(request))
     monkeypatch.setattr(
         updater, "_atomic_json", lambda path, value, **kwargs: path.write_text(json.dumps(value))
     )
-    monkeypatch.setattr(updater, "_cleanup_package_cache", lambda: 0)
-    monkeypatch.setattr(updater, "_cleanup_staging", lambda: 3)
+    monkeypatch.setattr(updater, "_cleanup_package_cache", lambda **kwargs: 0)
+    monkeypatch.setattr(updater, "_cleanup_staging", lambda **kwargs: 3)
     monkeypatch.setattr(updater, "_cleanup_update_images", lambda: None)
     updater._maintenance(request)
-    assert commands == [["docker", "builder", "prune", "--all", "--force"]]
+    assert commands == []
     status = json.loads((updater.updates / "maintenance-status.json").read_text())
     assert status["state"] == "succeeded"
     assert not (updater.updates / "request.json").exists()
     (updater.updates / "request.json").write_text(json.dumps(request))
     monkeypatch.setattr(
-        updater, "_cleanup_update_images", lambda: (_ for _ in ()).throw(ValueError("private"))
+        updater, "_cleanup_staging", lambda **kwargs: (_ for _ in ()).throw(ValueError("private"))
     )
     updater._maintenance(request)
     status = json.loads((updater.updates / "maintenance-status.json").read_text())
@@ -81,7 +91,17 @@ def test_maintenance_reports_measured_space_and_signed_change(tmp_path, monkeypa
 
     updater = HostUpdater(tmp_path)
     updater.updates.mkdir()
-    request = {"action": "maintenance", "operationId": OPERATION}
+    request = {
+        "action": "maintenance",
+        "operationId": OPERATION,
+        "revision": "e" * 64,
+        "checkedAt": int(host_module.time.time()),
+    }
+    monkeypatch.setattr(
+        updater,
+        "_maintenance_plan",
+        lambda at: ({"revision": "e" * 64, "images": []}, set(), set()),
+    )
     (updater.updates / "request.json").write_text(json.dumps(request))
     before = 10 * 1024**3
     free = [before]
@@ -92,15 +112,14 @@ def test_maintenance_reports_measured_space_and_signed_change(tmp_path, monkeypa
         updater, "_atomic_json", lambda path, value, **kwargs: path.write_text(json.dumps(value))
     )
 
-    def clean():
+    def clean(**kwargs):
         free[0] += delta
         return 3
 
     monkeypatch.setattr(updater, "_cleanup_staging", clean)
     monkeypatch.setattr(updater, "_cleanup_update_images", lambda: None)
     monkeypatch.setattr(updater, "_cleanup_helper_images", lambda progress: None)
-    monkeypatch.setattr(updater, "_cleanup_build_cache", lambda: None)
-    monkeypatch.setattr(updater, "_cleanup_package_cache", lambda: 0)
+    monkeypatch.setattr(updater, "_cleanup_package_cache", lambda **kwargs: 0)
     updater._maintenance(request)
     report = json.loads((updater.updates / "maintenance-status.json").read_text())
     assert report["state"] == "succeeded"
@@ -1263,25 +1282,14 @@ def test_package_cache_access_is_narrow_and_idempotent(tmp_path, monkeypatch, ex
         updater.install_cleanup_access(directory)
 
 
-def test_cache_prune_uses_disposable_client_state_under_protect_home(monkeypatch):
-    calls = []
+@pytest.mark.parametrize("command", ["builder", "buildx"])
+def test_cache_prune_cannot_remove_other_apps_cache(monkeypatch, command):
+    def unexpected(*args, **kwargs):
+        pytest.fail("No shared builder cache operation is allowed")
 
-    def run(args, **kwargs):
-        env = kwargs["env"]
-        assert Path(env["DOCKER_CONFIG"]).is_dir()
-        assert env["HOME"] == env["DOCKER_CONFIG"]
-        assert env["DOCKER_HOST"] == "unix:///var/run/docker.sock"
-        assert "REGISTRY_PASSWORD" not in env
-        calls.append((args, env))
-        return SimpleNamespace(stdout="")
-
-    from pathlib import Path
-
-    monkeypatch.setenv("REGISTRY_PASSWORD", "synthetic-not-inherited")
-    monkeypatch.setattr(host_module.subprocess, "run", run)
-    HostUpdater._run(["docker", "builder", "prune", "--all", "--force"], capture=False)
-    assert len(calls) == 1
-    assert not Path(calls[0][1]["DOCKER_CONFIG"]).exists()
+    monkeypatch.setattr(host_module.subprocess, "run", unexpected)
+    with pytest.raises(ValueError, match="Unscoped"):
+        HostUpdater._run(["docker", command, "prune", "--all", "--force"], capture=False)
 
 
 def test_retention_keeps_operator_and_unmarked_backups(tmp_path, monkeypatch):

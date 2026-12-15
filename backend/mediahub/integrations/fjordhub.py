@@ -5,6 +5,7 @@ Never probes session-only administrative endpoints or sends arbitrary commands.
 """
 
 import asyncio
+import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from ipaddress import ip_address
@@ -291,7 +292,9 @@ class FjordHubClient:
                 async with httpx.AsyncClient(
                     base_url=self.base_url,
                     headers={"Authorization": "Bearer " + self._access_token},
-                    timeout=5,
+                    # /resources aggregates Docker statistics plus optional app data.
+                    # Keep connection setup short without timing out a healthy five-app hub.
+                    timeout=httpx.Timeout(5.0, read=15.0),
                     follow_redirects=False,
                     trust_env=False,
                     transport=self._transport,
@@ -335,6 +338,16 @@ class FjordHubClient:
                                 snapshot.updates = updates(self, body["updates"])
                             except ProviderFailure:
                                 pass  # Optional updater errors cannot erase Docker metrics.
+                        if snapshot.status in {"online", "degraded"}:
+                            version = self.text(
+                                body.get("hub_version") or body["hub"].get("version"), 64
+                            )
+                            if re.fullmatch(r"v?\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?", version or ""):
+                                snapshot.version = version
+                            hub = (snapshot.updates or {}).get("fjordhub") or {}
+                            revision = hub.get("current_rev") or ""
+                            if hub.get("ok") and re.fullmatch(r"[a-fA-F0-9]{7,64}", revision):
+                                snapshot.revision = revision[:12]
                         return snapshot
                     items = body.get("items")
                     if not isinstance(items, list) or any(

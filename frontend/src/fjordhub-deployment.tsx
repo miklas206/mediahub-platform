@@ -210,6 +210,12 @@ export function FjordHubDeployment({
           aria-label={t("Automatic FjordHub installation")}
         >
           <h3>{t("Install directly from MediaHub")}</h3>
+          <div className="fjord-target">
+            <strong>{config.target==="lxc" ? t("New LXC on Proxmox") : t("Existing Debian machine")}</strong>
+            <p>{host ? t("Selected host · {host}",{host:host.trim()}) : t("Enter the destination host below.")}</p>
+            <p>{t("Application · {path} · Port {port}",{path:config.installPath,port:config.appPort})}</p>
+            <p>{t("Data folder · {path}",{path:config.dataPath})}</p>
+          </div>
           <p>
             {t("Connect as root to")}{" "}
             {config.target === "lxc"

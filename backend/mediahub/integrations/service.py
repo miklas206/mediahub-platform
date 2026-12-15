@@ -160,7 +160,51 @@ class IntegrationService:
             )
             return asdict(await client.test())
 
-    def save(self, body):
+    def _identity(self, origin):
+        # Polling can update a snapshot while the token is being checked. Only
+        # changes to the pairing itself invalidate the result of that check.
+        with self.sessions() as db:
+            row = db.scalar(
+                select(ExternalIntegration).where(
+                    ExternalIntegration.provider == "fjordhub",
+                    ExternalIntegration.base_url == origin,
+                )
+            )
+            marker = db.scalar(select(Setting.id).where(Setting.key == self.removal_key(origin)))
+            if row is None:
+                return None, marker
+            return (row.id, row.enabled, row.secret_reference, row.name, row.allow_http), marker
+
+    async def connect(self, body):
+        origin = self.origin(body.baseUrl, body.allowHttp)
+        if self.test_lock.locked():
+            raise DomainError("integration_busy", "A connection test is already running", 409)
+        async with self.test_lock:
+            prior = self._identity(origin)
+            client = self.provider_factory(
+                origin, body.accessToken.get_secret_value(), allow_http=body.allowHttp
+            )
+            verified = await client.sync()
+            if verified.status not in {"online", "degraded"}:
+                if verified.status in {"authentication_failed", "lan_access_denied"}:
+                    raise DomainError(
+                        "integration_denied",
+                        "Check the FjordHub access token and LAN access. The saved connection is unchanged.",
+                        422,
+                    )
+                raise DomainError(
+                    "integration_unverified",
+                    "Could not confirm contact with FjordHub. The saved connection is unchanged.",
+                    409,
+                )
+            with self.persistence_lock:
+                if self._identity(origin) != prior:
+                    raise DomainError(
+                        "integration_changed", "Connection changed. Reload and try again.", 409
+                    )
+                return self.save(body, verified=verified)
+
+    def save(self, body, *, verified=None):
         origin = self.origin(body.baseUrl, body.allowHttp)
         token = body.accessToken.get_secret_value()
         if token in body.name or token in origin:
@@ -202,6 +246,12 @@ class IntegrationService:
                     reference,
                 )
                 row.enabled, row.snapshot, row.next_sync = True, {"status": "not_checked"}, 0
+            row.last_success = None
+            row.failures = 0
+            if verified is not None:
+                row.snapshot = {**asdict(verified), "checked_at": int(time.time())}
+                row.next_sync = int(time.time() + self._interval(verified))
+                row.last_success = now()
             marker = db.scalar(select(Setting).where(Setting.key == self.removal_key(origin)))
             if marker:
                 db.delete(marker)
@@ -337,7 +387,19 @@ class IntegrationService:
                 except Exception:
                     pass
 
-    async def refresh(self, identifier, *, automatic=False):
+    @staticmethod
+    def _interval(snapshot):
+        return 10 if "docker.resources.read" in snapshot.capabilities else 60
+
+    @staticmethod
+    def _can_retry(snapshot):
+        return (
+            snapshot.get("status") in {"timeout", "offline", "invalid_response"}
+            and not snapshot.get("retry_after")
+            and time.time() >= (snapshot.get("checked_at") or 0) + 10
+        )
+
+    async def refresh(self, identifier, *, automatic=False, reconnect=False):
         if self.lock.locked():
             raise DomainError("integration_busy", "An integration refresh is already running", 409)
         async with self.lock:
@@ -349,7 +411,9 @@ class IntegrationService:
                     raise DomainError(
                         "integration_disconnected", "Integration is disconnected", 409
                     )
-                if row.next_sync > time.time():
+                if row.next_sync > time.time() and not (
+                    reconnect and self._can_retry(row.snapshot)
+                ):
                     return self.public(row)
                 reference, origin, allow_http = row.secret_reference, row.base_url, row.allow_http
                 previous = row.snapshot
@@ -424,7 +488,8 @@ class IntegrationService:
                 else:
                     row.snapshot["fjordflix"] = app
                 row.failures = 0 if success else min(8, row.failures + 1)
-                interval = 10 if "docker.resources.read" in snapshot.capabilities else 60
+                row.snapshot["checked_at"] = int(time.time())
+                interval = self._interval(snapshot)
                 delay = snapshot.retry_after or (
                     interval if success else min(3600, 30 * 2**row.failures)
                 )
@@ -744,8 +809,15 @@ class IntegrationService:
                 await self.discover_known()
                 discovery = time.monotonic() + 60
             for row in self.list():
-                if row["enabled"] and row["tokenConfigured"] and row["nextSync"] <= time.time():
+                # Give older offline snapshots one bounded first check on upgrade.
+                snapshot = row["snapshot"]
+                first = "checked_at" not in snapshot and self._can_retry(snapshot)
+                if (
+                    row["enabled"]
+                    and row["tokenConfigured"]
+                    and (first or row["nextSync"] <= time.time())
+                ):
                     try:
-                        await self.refresh(row["id"], automatic=True)
+                        await self.refresh(row["id"], automatic=True, reconnect=first)
                     except Exception:
                         pass  # Optional provider cannot terminate Core or expose error details.

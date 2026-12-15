@@ -1,0 +1,109 @@
+.copy-guide,
+.copy-report,
+.copy-guide form,
+.copy-inputs label,
+.copy-digest,
+.copy-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+  min-width: 0;
+}
+.storage-settings .copy-guide :is(h3, h4, p, ol, dl, dd) {
+  margin: 0;
+}
+.copy-guide h3,
+.copy-guide h4,
+.copy-guide .actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.copy-guide .panel-heading,
+.copy-stop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  justify-content: space-between;
+}
+.copy-guide .copy-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 0.4rem;
+}
+.copy-stages li {
+  padding-block: 0.6rem;
+  font-size: clamp(0.78rem, 2.8vw, 0.94rem);
+  border-bottom: 2px solid var(--line);
+}
+.copy-stages [aria-current] {
+  border-color: var(--accent);
+  font-weight: 700;
+  color: var(--accent);
+}
+.copy-guide :is(code, dd, small, p) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.55;
+}
+.copy-guide code {
+  user-select: all;
+  font-size: 0.88rem;
+}
+.copy-report {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(0.85rem, 2vw, 1.1rem);
+}
+.copy-numbers,
+.copy-folders,
+.copy-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem 1rem;
+}
+.copy-guide dt {
+  font-size: 0.88rem;
+  margin-bottom: 0.3rem;
+}
+.copy-guide .copy-numbers dd {
+  font-size: 1.02rem;
+  font-weight: 650;
+}
+.copy-stop {
+  border-left: 3px solid var(--accent);
+  padding-inline-start: 1rem;
+}
+.copy-report summary,
+.copy-stop p {
+  max-width: 65ch;
+}
+.copy-guide :is(input, select, progress) {
+  width: 100%;
+  min-width: 0;
+}
+.copy-guide progress {
+  accent-color: var(--accent);
+}
+.copy-guide .actions:empty {
+  display: none;
+}
+@media (min-width: 850px) {
+  .copy-numbers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .copy-folders,
+  .copy-inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .copy-guide .actions button,
+  .copy-guide form button {
+    width: 100%;
+  }
+}

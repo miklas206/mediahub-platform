@@ -1,0 +1,113 @@
+.health-report,
+.cleanup-review,
+.review-plan,
+.health-item,
+.review-items > li {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.health-report,
+.cleanup-review {
+  margin-top: 1.15rem;
+}
+.health-report :is(h3, h4, p, ul),
+.cleanup-review :is(h3, h4, p, ul) {
+  margin: 0;
+}
+.health-report summary,
+.cleanup-review summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.65rem 0;
+  font-weight: 600;
+  color: var(--text);
+}
+.health-report details[open] > .health-item + .health-item {
+  margin-top: 0.65rem;
+}
+.health-report :is(button, a, summary):focus-visible,
+.cleanup-review :is(button, a, summary):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.health-report :is(button, summary, a),
+.cleanup-review :is(button, summary, a) {
+  scroll-margin-block: 7rem;
+  max-width: 100%;
+  white-space: normal;
+}
+.health-item,
+.review-items > li {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+.health-item {
+  border-inline-start: 3px solid #e8ab57;
+  gap: 0.45rem;
+}
+.health-item[data-health="healthy"] {
+  border-inline-start-color: #42be94;
+}
+.health-item[data-health="stopped"] {
+  border-inline-start-color: var(--muted);
+}
+.health-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.health-label strong {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+.health-item small,
+.review-items small {
+  color: var(--muted);
+}
+.health-report ul,
+.review-items ul {
+  padding-inline-start: 1.25rem;
+}
+.review-items {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.review-items:empty {
+  display: none;
+}
+.review-items > li {
+  gap: 0.35rem;
+}
+.review-items code {
+  white-space: normal;
+  font-size: 0.81rem;
+  overflow-wrap: anywhere;
+}
+.review-plan {
+  border-top: 1px solid var(--line);
+  padding-top: 0.85rem;
+}
+.cleanup-review button {
+  justify-self: start;
+}
+.health-item .button-row,
+.cleanup-review .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.health-item .button-row {
+  margin-top: 0.4rem;
+}

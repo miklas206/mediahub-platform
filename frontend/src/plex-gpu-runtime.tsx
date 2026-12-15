@@ -40,10 +40,15 @@ export function PlexGPUPanel({
       : null;
   const value = (number: number | null | undefined, suffix = "") =>
     number == null ? t("Not observed") : `${Math.round(number)}${suffix}`;
+  const queued = gpu?.jobs?.filter((item) => item.status === "starting") || [];
+  const waits = queued.flatMap((item) =>
+    item.queueSeconds != null ? [item.queueSeconds] : [],
+  );
   const overview = [
     ["Active playbacks", hasObservation ? gpu?.activePlaybacks : null, ""],
     ["Active GPU jobs", jobs, ""],
     ["GPU encoder", hasObservation ? gpu?.encoderPercent : null, " %"],
+    ["Graphics memory", hasObservation ? gpu?.memoryUsedMiB : null, " MiB"],
   ] as const;
   return (
     <div className="stack plex-gpu-view">
@@ -71,6 +76,17 @@ export function PlexGPUPanel({
           </div>
         ))}
       </dl>
+      {hasObservation && !stale && !stopped && queued.length > 0 && (
+        <p role="status">
+          {t("Preparing {count} jobs. Longest wait before encoding", {
+            count: queued.length,
+          })}{" "}
+          ·{" "}
+          {waits.length === queued.length
+            ? value(Math.max(...waits), " s")
+            : t("Not observed")}
+        </p>
+      )}
       <nav className="plex-gpu-navigation" aria-label={t("Transcoder views")}>
         {(
           [
@@ -113,6 +129,25 @@ export function PlexGPUPanel({
                 <div className="runtime-row">
                   <dt>{t("Graphics card")}</dt>
                   <dd>{gpu?.name || t("Not observed")}</dd>
+                </div>
+                <div className="runtime-row">
+                  <dt>{t("Driver")}</dt>
+                  <dd>{gpu?.driver || t("Not observed")}</dd>
+                </div>
+                <div className="runtime-row">
+                  <dt>{t("Last successful NVENC test")}</dt>
+                  <dd>
+                    {gpu?.lastTestAt ? (
+                      <>
+                        {new Date(gpu.lastTestAt * 1000).toLocaleString(
+                          getLocale(),
+                        )}{" "}
+                        · {gpu.testDriver || t("Not observed")}
+                      </>
+                    ) : (
+                      t("No confirmed test yet")
+                    )}
+                  </dd>
                 </div>
                 <div className="runtime-row">
                   <dt>{t("GPU encoder")}</dt>

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mediahub-core"
-version = "0.6.114"
+version = "0.6.115"
 description = "Local-first modular self-hosted media platform"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -36,4 +36,4 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.setuptools.package-data]
-mediahub = ["fjordhub_scripts.json"]
+mediahub = ["fjordhub_scripts.json","package-catalog.json"]

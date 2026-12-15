@@ -56,7 +56,7 @@ def test_maintenance_queues_once_and_blocks_updates(tmp_path, monkeypatch):
     status = updater.start_maintenance()
     assert status["state"] == "queued"
     request = json.loads((spool / "request.json").read_text())
-    assert request == {"action": "maintenance", "operationId": status["operationId"]}
+    assert request == {"action": "maintenance-preview", "operationId": status["operationId"]}
     with pytest.raises(DomainError):
         updater.start_maintenance()
     with pytest.raises(DomainError):
@@ -138,9 +138,12 @@ def test_source_capabilities_do_not_imply_maintenance_support(tmp_path, monkeypa
 def test_maintenance_routes_require_admin(client):
     assert client.get("/api/v1/maintenance").status_code == 401
     assert client.post("/api/v1/maintenance").status_code in (401, 403)
+    assert client.post(
+        "/api/v1/maintenance/cleanup", json={"revision": "e" * 64, "checkedAt": 3, "confirm": True}
+    ).status_code in (401, 403)
 
 
-@pytest.mark.parametrize("missing", ["ownedHelperCleanup", "cacheCleanup"])
+@pytest.mark.parametrize("missing", ["ownedHelperCleanup", "cacheCleanup", "maintenanceReview"])
 def test_legacy_maintenance_capability_cannot_run_broad_cleanup(tmp_path, monkeypatch, missing):
     updater, spool = runtime(tmp_path, monkeypatch, lambda _: httpx.Response(200))
     monkeypatch.setattr(updater, "_host_capability", lambda name: name != missing)
@@ -551,3 +554,69 @@ def test_source_install_reports_low_space_before_staging(tmp_path, monkeypatch):
     assert "7.99 GiB" in str(error.value)
     assert updater.task is None
     assert not (spool / "request.json").exists()
+
+
+def test_only_latest_review_approved_once(tmp_path, monkeypatch):
+    updater, spool = runtime(tmp_path, monkeypatch, lambda _: httpx.Response(200))
+    monkeypatch.setattr(updater, "_host_capability", lambda key: True)
+    at = int(runtime_module.time.time())
+    opinion = {
+        "checkedAt": at,
+        "revision": "a" * 64,
+        "images": [],
+        "stagingCount": 2,
+        "packageCount": 1,
+        "hasHelperLedger": True,
+        "cacheBytes": 1200,
+    }
+    p = spool / "maintenance-status.json"
+
+    def publish(review):
+        p.write_text(
+            json.dumps(
+                {"state": "review", "message": "Review", "kind": "preview", "review": review}
+            )
+        )
+
+    publish(opinion)
+    assert updater.maintenance_status()["review"] == opinion
+    for rev, when in [("b" * 64, at), ("a" * 64, at - 700)]:
+        with pytest.raises(DomainError, match="expired"):
+            updater.start_maintenance(rev, when)
+        assert not (spool / "request.json").exists()
+    publish({**opinion, "images": [{"credential": "redacted"}]})
+    assert updater.maintenance_status()["state"] == "invalid"
+    publish({**opinion, "stagingCount": 0, "packageCount": 0})
+    with pytest.raises(DomainError, match="eligible"):
+        updater.start_maintenance("a" * 64, at)
+    publish(opinion)
+    status = updater.start_maintenance("a" * 64, at)
+    assert status["kind"] == "cleanup"
+    value = json.loads((spool / "request.json").read_text())
+    assert value == {
+        "action": "maintenance",
+        "operationId": status["operationId"],
+        "revision": "a" * 64,
+        "checkedAt": at,
+    }
+    with pytest.raises(DomainError):
+        updater.start_maintenance("a" * 64, at)
+
+
+def test_maintenance_cannot_replace_concurrent_install(tmp_path, monkeypatch):
+    updater, spool = runtime(tmp_path, monkeypatch, lambda _: httpx.Response(200))
+    monkeypatch.setattr(updater, "_host_capability", lambda name: True)
+    previous = spool / "maintenance-status.json"
+    previous.write_text('{"state":"idle","message":"Kept"}')
+    real_link = os.link
+
+    def race(source, destination):
+        destination.write_text('{"action":"storage_prepare"}')
+        real_link(source, destination)
+
+    monkeypatch.setattr(runtime_module.os, "link", race)
+    with pytest.raises(DomainError, match="already has a request"):
+        updater.start_maintenance()
+    assert json.loads((spool / "request.json").read_text()) == {"action": "storage_prepare"}
+    assert updater.maintenance_status()["message"] == "Kept"
+    assert not list(spool.glob(".maintenance-*"))

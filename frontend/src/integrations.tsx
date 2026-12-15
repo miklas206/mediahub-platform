@@ -1,3 +1,4 @@
+import { FjordDirectory, FjordViews, hubRevision } from "./fjord-directory";
 import { getLocale, translateText, t } from "./i18n";
 import { NotificationPopup } from "./notification-popup";
 
@@ -34,6 +35,9 @@ type Row = Record<string, string | number>;
 type Snapshot = {
   status: string;
   version?: string;
+  revision?: string;
+  retry_after?: number;
+  checked_at?: number;
   api_version?: string;
   capabilities?: string[];
   failed_endpoint?: string;
@@ -96,7 +100,8 @@ export function IntegrationProvider({
   value: IntegrationState;
   children: ReactNode;
 }) {
-  return <IntegrationContext value={value}>{children}</IntegrationContext>;
+  const [views] = useState(() => new Map());
+  return <IntegrationContext value={value}><FjordViews value={views}>{children}</FjordViews></IntegrationContext>;
 }
 
 export function useIntegrations(): IntegrationState {
@@ -178,11 +183,12 @@ export function fjordHubApps(row: Integration): Row[] {
     (row.snapshot.apps || []).map((app) => [String(app.id), app]),
   );
   for (const info of Object.values(row.snapshot.app_info || {})) {
+    if(row.snapshot.app_info_stale && row.snapshot.capabilities?.includes("docker.resources.read") && !apps.has(info.id)) continue;
     apps.set(info.id, {
       ...apps.get(info.id),
       id: info.id,
       name: info.name,
-      ...(info.installed && info.port ? { port: info.port } : {}),
+      ...(!row.snapshot.app_info_stale && info.installed && info.port ? { port: info.port } : {}),
     });
   }
   return [...apps.values()];
@@ -193,9 +199,11 @@ export function installedFjordHubApps(row: Integration) {
   return fjordHubApps(row).filter(
     (app) =>
       /^[a-zA-Z0-9_-]{1,100}$/.test(String(app.id)) &&
-      (row.snapshot.app_info?.[String(app.id)]?.installed ??
-        (row.snapshot.capabilities?.includes("docker.resources.read") &&
-          Number(app.container_count) > 0)),
+      (row.snapshot.app_info_stale && row.snapshot.capabilities?.includes("docker.resources.read")
+        ? Number(app.container_count) > 0
+        : (row.snapshot.app_info?.[String(app.id)]?.installed ??
+          (row.snapshot.capabilities?.includes("docker.resources.read") &&
+            Number(app.container_count) > 0))),
   );
 }
 
@@ -242,7 +250,7 @@ export function IntegrationAppCard({
         {row.name} →
       </a>
       <div className="stack">
-        {installedFjordHubApps(row).map((app) => (
+        {installedFjordHubApps(row).filter(app=>app.id!=="fjordhub").map((app) => (
           <a
             key={String(app.id)}
             className="text-link"
@@ -299,7 +307,7 @@ export function IntegrationAppLinks({ items }: { items: Integration[] }) {
                 <span>{row.name}</span>
               </Link>
               {location.pathname === `/integrations/${encodeURIComponent(row.id)}` && <div className="app-subnav">
-                {installedFjordHubApps(row).map((app) => (
+                {installedFjordHubApps(row).filter(app=>app.id!=="fjordhub").map((app) => (
                   <a
                     key={String(app.id)}
                     href={
@@ -437,12 +445,13 @@ export function IntegrationsPage({
     onUrlChange?.(baseUrl);
   }, [baseUrl, onUrlChange]);
   useEffect(() => {
+    if (!administrator || integrationId) return;
     void api<{ baseUrl: string | null }>("/integrations/fjordhub/defaults")
       .then((value) => {
         if (value.baseUrl) setUrl((current) => current || value.baseUrl!);
       })
       .catch(() => {});
-  }, []);
+  }, [administrator, integrationId]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     await act("save");
@@ -458,10 +467,10 @@ export function IntegrationsPage({
           await api<Snapshot>("/integrations/fjordhub/test", "POST", body),
         );
       else {
-        await api("/integrations/fjordhub", "POST", body);
+        const confirmed=await api<Integration>("/integrations/fjordhub/connect", "POST", body);
         setToken("");
         setTest(null);
-        setNotice("Saved securely. Access Token will not be displayed again.");
+        setNotice(t("Connected to {hub} · {version}. The key is stored privately.",{hub: confirmed.name,version:hubRevision(confirmed.snapshot)}));
         await reload();
         window.dispatchEvent(new Event("integrations-changed"));
       }
@@ -492,11 +501,19 @@ export function IntegrationsPage({
       setBusy(false);
     }
   }
-  async function manage(id: string, action: "refresh" | "disconnect") {
+  async function manage(id: string, action: "refresh" | "disconnect" | "reconnect") {
     setBusy(true);
     setFailure("");
+    setNotice("");
     try {
-      await api(`/integrations/${id}/${action}`, "POST", {});
+      const updated=await api<Integration>(`/integrations/${id}/${action}`, "POST", {});
+      if(action==="reconnect"){
+        if(updated.snapshot.stale || !["online","degraded"].includes(updated.snapshot.status)){
+          setFailure(t("Contact is still unavailable. Check the address and the next retry below."));
+        }else{
+          setNotice(t("Contact restored with {hub} · {version}",{hub:updated.name,version:hubRevision(updated.snapshot)}));
+        }
+      }
       await reload();
       window.dispatchEvent(new Event("integrations-changed"));
     } catch (e) {
@@ -517,8 +534,12 @@ export function IntegrationsPage({
           )}
         </p>
       </div>
-      <ErrorBox error={error || failure} />
-      {notice && <NotificationPopup tone="success">{translateText(notice)}</NotificationPopup>}
+      <ErrorBox error={error} />
+      {(failure || notice) && (
+        <NotificationPopup tone={failure ? "danger" : "success"} replaceKey={`fjordhub-connection-${integrationId || "settings"}`}>
+          {translateText(failure || notice)}
+        </NotificationPopup>
+      )}
       {integrationId && (
         <header className="fjordhub-home-heading">
           {visibleItems[0] ? (
@@ -535,7 +556,7 @@ export function IntegrationsPage({
           </Link>
         </header>
       )}
-      {!integrationId && (
+      {!integrationId && administrator && (
         <Panel title={t("Connect FjordHub")}>
           <form onSubmit={submit} className="stack">
             <label>
@@ -627,7 +648,7 @@ export function IntegrationsPage({
                 )}
                 <p>
                   {t("FjordHub ")}
-                  {test.version || t("version unavailable")}
+                  {hubRevision(test)}
                   {t(" · API")} {test.api_version || t("not verified")}
                 </p>
                 {test.status === "online" && (
@@ -649,11 +670,11 @@ export function IntegrationsPage({
           </form>
         </Panel>
       )}
-      {integrationId && !loading && !visibleItems.length && (
+      {(integrationId || !administrator) && !loading && !visibleItems.length && (
         <p role="status">{t("Integration not found")}</p>
       )}
       {loading && <p role="status">{t("Loading configured integrations…")}</p>}
-      {!integrationId && !loading && !visibleItems.length && (
+      {!integrationId && administrator && !loading && !visibleItems.length && (
         <Panel title={t("No integrations yet")}>
           <p>
             {t(
@@ -687,7 +708,6 @@ export function IntegrationsPage({
               "Only this MediaHub integration, its stored token and cached resources, appdata and gallery are removed. FjordHub, its apps and remote files are not uninstalled or changed. You can connect it again manually later.",
             )}
           </p>
-          <ErrorBox error={failure} />
           <div className="button-row">
             <button
               type="button"
@@ -739,6 +759,15 @@ export function IntegrationsPage({
                 )}
               </p>
             )}
+            {(row.snapshot.stale || ["offline","timeout","rate_limited","authentication_failed","lan_access_denied","credentials_unavailable","invalid_response"].includes(row.snapshot.status)) && row.enabled && (
+              <div className="fjord-recovery">
+                <p>{!administrator ? t("Ask the administrator to check the FjordHub connection.") : ["authentication_failed","lan_access_denied","credentials_unavailable"].includes(row.snapshot.status)?
+                  t("Check the access token and LAN permission on FjordHub. Confirm a replacement before changing the saved connection."):
+                  t("Check that FjordHub is running at the address above. You can reconnect with the saved key without reinstalling its apps.")}</p>
+                {row.nextSync>0&&row.tokenConfigured&&<p>{t("Next automatic check · {time}",{time:new Date(row.nextSync*1000).toLocaleString(getLocale())})}</p>}
+                {administrator&&integrationId&&["authentication_failed","lan_access_denied","credentials_unavailable"].includes(row.snapshot.status)&&<Link className="text-link" to="/integrations">{t("Review connection settings")}</Link>}
+              </div>
+            )}
             {row.snapshot.failed_endpoint && (
               <p>
                 {t("Endpoint requiring attention: ")}
@@ -757,10 +786,11 @@ export function IntegrationsPage({
                   : t("Not yet verified")}
               </dd>
               <dt>{t("Version")}</dt>
-              <dd>{row.snapshot.version || t("Unavailable")}</dd>
+              <dd>{hubRevision(row.snapshot)}</dd>
               <dt>{t("API version")}</dt>
               <dd>{row.snapshot.api_version || t("Unverified")}</dd>
             </dl>
+            {administrator && (<>
             <div className="button-row">
               {!row.enabled && (
                 <button
@@ -776,12 +806,18 @@ export function IntegrationsPage({
                   {t("Find and reconnect FjordHub")}
                 </button>
               )}
-              <button
-                disabled={busy || !row.enabled || !row.tokenConfigured}
-                onClick={() => void manage(row.id, "refresh")}
-              >
-                {t("Refresh")}
-              </button>
+              {["timeout","offline","invalid_response"].includes(row.snapshot.status)&&!row.snapshot.retry_after&&row.enabled&&row.tokenConfigured ? (
+                <button type="button" className="primary" disabled={busy} onClick={()=>void manage(row.id,"reconnect")}>
+                  {busy?t("Working…"):t("Reconnect using the saved key")}
+                </button>
+              ):(
+                <button
+                  disabled={busy || !row.enabled || !row.tokenConfigured}
+                  onClick={() => void manage(row.id, "refresh")}
+                >
+                  {t("Refresh")}
+                </button>
+              )}
               <button
                 disabled={busy || !row.enabled}
                 onClick={() => void manage(row.id, "disconnect")}
@@ -813,6 +849,7 @@ export function IntegrationsPage({
                       "Disconnect keeps this entry. Permanent removal only clears its local MediaHub data.",
                     )}
             </small>
+            </>)}
             <small className="muted">
               {row.enabled &&
               row.snapshot.capabilities?.includes("docker.resources.read")
@@ -829,63 +866,8 @@ export function IntegrationsPage({
                 {translateText(warning)}
               </p>
             ))}
-            <h3>
-              {row.snapshot.capabilities?.includes("docker.resources.read")
-                ? t("Installed app groups")
-                : t("Installable app catalog")}
-            </h3>
-            {!fjordHubApps(row).length ? (
-              <p>{t("No apps reported by the API.")}</p>
-            ) : (
-              fjordHubApps(row).map((app, i) => (
-                <div className="app-row" key={String(app.id ?? i)}>
-                  <FjordHubIcon row={row} appId={String(app.id)} size={30} />
-                  <div className="app-row-name">
-                    <strong>{app.name || app.id || t("Unnamed app")}</strong>
-                    <small>
-                      {app.running_count !== undefined
-                        ? t("{value0} / {value1} containers running", {
-                            value0: app.running_count,
-                            value1: app.container_count ?? "?",
-                          })
-                        : translateText(app.description) ||
-                          t("No description provided")}
-                    </small>
-                  </div>
-                  {installedFjordHubApps(row).some(
-                    (item) => item.id === app.id,
-                  ) &&
-                    fjordHubAppLink(
-                      row.baseUrl,
-                      app,
-                      row.appLaunchOverrides,
-                      row.allowHttp,
-                    ) && (
-                      <a
-                        className="text-link"
-                        href={
-                          fjordHubAppLink(
-                            row.baseUrl,
-                            app,
-                            row.appLaunchOverrides,
-                            row.allowHttp,
-                          )!.href
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {fjordHubAppLink(
-                          row.baseUrl,
-                          app,
-                          row.appLaunchOverrides,
-                          row.allowHttp,
-                        )!.management
-                          ? t("Manage in FjordHub")
-                          : t("Open app")}
-                      </a>
-                    )}
-                </div>
-              ))
+            {row.enabled && row.tokenConfigured && (integrationId || !row.snapshot.capabilities?.includes("docker.resources.read")) && (
+              <FjordDirectory row={row} apps={fjordHubApps(row)} installed={installedFjordHubApps(row)}/>
             )}
             {!!row.snapshot.storage?.length && (
               <>

@@ -31,10 +31,25 @@ def fetch(url, limit):
     return data
 
 
+def _unique(pairs):
+    value = {}
+    for k, item in pairs:
+        if k in value:
+            raise ValueError("Duplicate signed field")
+        value[k] = item
+    return value
+
+
 def signed_index(app):
-    manifest = json.loads(
+    return verified(
         fetch(f"https://raw.githubusercontent.com/{PROJECT}/main/apps/{app}.json", 16384)
     )
+
+
+def verified(raw):
+    manifest = json.loads(raw, object_pairs_hook=_unique)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("signature"), str):
+        raise ValueError("Missing release signature")
     signature = base64.b64decode(manifest.pop("signature"), validate=True)
     if len(signature) != 64:
         raise ValueError("Invalid release signature")
@@ -74,12 +89,54 @@ def number(version):
     return tuple(map(int, version.split(".")))
 
 
-def retrieve(app, destination, approved=None, hub_version=None, installed=None):
+def reviewed_entry(app, confirmed_catalog, hub_version):
+    """Independently verify the exact catalog approved in Core before downloading."""
+    if app not in APPS or not re.fullmatch(r"[a-f0-9]{64}", confirmed_catalog):
+        raise ValueError("Invalid catalog approval")
+    document = verified(
+        fetch(f"https://raw.githubusercontent.com/{PROJECT}/main/catalog-v1.json", 65536)
+    )
+    digest = hashlib.sha256(
+        json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+    ).hexdigest()
+    if (
+        digest != confirmed_catalog
+        or document.get("schema") != "mediahub-packages/v1"
+        or document.get("keyId") != hashlib.sha256(RELEASE_KEY).hexdigest()[:16]
+        or not isinstance(document.get("apps"), list)
+    ):
+        raise ValueError("The reviewed catalog changed")
+    rows = [row for row in document["apps"] if isinstance(row, dict) and row.get("app") == app]
+    if len(rows) != 1:
+        raise ValueError("Package missing or ambiguous in catalog")
+    item = rows[0]
+    installer = item.pop("minimumInstaller", None)
+    if (
+        type(installer) is not int
+        or installer != 1
+        or set(item) != {"app", "version", "minimumHub", "sourceCommit", "sha256"}
+        or number(item["minimumHub"]) > number(hub_version)
+    ):
+        raise ValueError("Incompatible catalog package")
+    return item
+
+
+def retrieve(app, destination, approved=None, hub_version=None, installed=None, *, reviewed=None):
+    if app not in APPS:
+        raise ValueError("Unsupported app")
     manifest = signed_index(app)
+    if reviewed is not None and reviewed != manifest:
+        raise ValueError("Package index differs from the confirmed catalog")
     if approved:
         minimum = number(approved["version"])
         offered = number(manifest["version"])
-        if offered < minimum or (offered == minimum and manifest["sha256"] != approved["sha256"]):
+        if offered < minimum or (
+            offered == minimum
+            and (
+                manifest["sha256"] != approved["sha256"]
+                or manifest["sourceCommit"] != approved["sourceCommit"]
+            )
+        ):
             raise ValueError("Published package does not match the reviewed release")
         if number(manifest["minimumHub"]) > number(hub_version):
             raise ValueError("Update MediaHub first to use this release")

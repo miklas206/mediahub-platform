@@ -57,7 +57,7 @@ export function FjordHubStorePage() {
       <button
         type="button"
         disabled={step === 0 || deploying}
-        onClick={() => setStep((value) => Math.max(0, value - 1))}
+        onClick={() => setStep((value) => value === 3 && mode === "existing" ? 0 : Math.max(0, value - 1))}
       >
         <ChevronLeft size={16} />
         {t(" Back")}
@@ -152,6 +152,7 @@ export function FjordHubStorePage() {
               <button
                 type="button"
                 className={mode === "new" ? "selected" : ""}
+                aria-pressed={mode === "new"}
                 onClick={() => setMode("new")}
               >
                 <strong>{t("Prepare a new installation")}</strong>
@@ -162,6 +163,7 @@ export function FjordHubStorePage() {
               <button
                 type="button"
                 className={mode === "existing" ? "selected" : ""}
+                aria-pressed={mode === "existing"}
                 onClick={() => setMode("existing")}
               >
                 <strong>{t("Connect an existing FjordHub")}</strong>
@@ -359,7 +361,7 @@ export function FjordHubStorePage() {
         {navigation}
       </Panel>
       {step === 3 && (
-        <IntegrationsPage onUrlChange={setFjordHubUrl} showTokenGuide={false} />
+        <IntegrationsPage administrator onUrlChange={setFjordHubUrl} showTokenGuide={false} />
       )}
     </div>
   );

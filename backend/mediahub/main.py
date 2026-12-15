@@ -168,6 +168,9 @@ def create_app(config: Config | None = None) -> FastAPI:
         register_windows_share_app(svc)
         if should_register_cloudflared_app(svc):
             register_cloudflared_app(svc)
+        from mediahub.package_catalog import PackageCatalog
+
+        svc.package_catalog = PackageCatalog(config.data_dir)
         svc.updates = UpdateMonitor(svc)
         svc.update_queue = UpdateQueue(svc)
         svc.resources = AppResources(svc)

@@ -1,3 +1,4 @@
+import { PlexViewContext } from "./plex-view";
 import {
   lazy,
   Suspense,
@@ -251,6 +252,7 @@ export function Application() {
     );
   return (
     <Suspense fallback={<Loading />}>
+      <PlexViewContext.Provider value={view.plex}>
       <Shell
         homeView={view.home}
         key={user.id}
@@ -265,6 +267,7 @@ export function Application() {
           setAccountAppearance(null);
         }}
       />
+      </PlexViewContext.Provider>
     </Suspense>
   );
 }

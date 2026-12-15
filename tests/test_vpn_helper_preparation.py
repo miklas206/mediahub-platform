@@ -107,9 +107,19 @@ def test_upgrade_refreshes_reviewed_oneshot_helper_and_keeps_previous_source(tmp
         "maintenance": True,
         "ownedHelperCleanup": True,
         "cacheCleanup": True,
+        "maintenanceReview": True,
     }
     assert access == [True]
     monkeypatch.setenv("MEDIAHUB_DEPENDENCY_CONTAINER", "1")
+    # An upgrade from 0.6.114 keeps the host's existing APT override. Preparation
+    # runs in a container and must publish support for the new review protocol.
+    caps.write_text('{"mainBranchUpdates": true, "cacheCleanup": true}')
+    module.refresh_host_updater(root, source)
+    upgraded = json.loads(caps.read_text())
+    assert (
+        upgraded["mainBranchUpdates"] and upgraded["cacheCleanup"] and upgraded["maintenanceReview"]
+    )
+    assert access == [True]
     caps.write_text('{"mainBranchUpdates": true}')
     module.refresh_host_updater(root, source)
     assert access == [True]

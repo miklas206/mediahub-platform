@@ -456,16 +456,24 @@ test("login, dashboard, SSE, mock lifecycle, settings and logout", async ({
     .getByRole("link", { name: "Settings", exact: true })
     .click();
   let maintenanceStarted = false;
+  let previewRequested = false;
+  const revision = "f".repeat(64), checkedAt = Math.floor(Date.now()/1000);
+  await page.route("**/api/v1/maintenance/cleanup", async route => {
+    expect(route.request().postDataJSON()).toEqual({revision,checkedAt,confirm:true});
+    maintenanceStarted = true;
+    await route.fulfill({ json:{data:{operationId:"qa-cleanup",state:"queued",kind:"cleanup"}}});
+  });
   await page.route("**/api/v1/maintenance", async (route) => {
-    if (route.request().method() === "POST") maintenanceStarted = true;
+    if(route.request().method()==="POST") previewRequested=true;
     await route.fulfill({
       json: {
-        data: {
-          operationId: "qa-cleanup",
-          state: maintenanceStarted ? "succeeded" : "idle",
-          message: "QA cleanup complete",
-          reclaimedBytes: 1024,
-        },
+        data: maintenanceStarted ? {
+          operationId: "qa-cleanup", state: "succeeded", kind:"cleanup",
+          message: "QA cleanup complete", reclaimedBytes: 1024,
+        } : previewRequested ? {
+          operationId:"qa-preview",state:"review",kind:"preview",
+          review:{revision,checkedAt,images:[],hasHelperLedger:true,packageCount:0,stagingCount:1,cacheBytes:1024}
+        } : {state:"idle",message:"Ready"},
       },
     });
   });
@@ -475,16 +483,21 @@ test("login, dashboard, SSE, mock lifecycle, settings and logout", async ({
   );
   await page.getByRole("button", { name: "Refresh health checks" }).click();
   await refresh;
-  await page.getByRole("button", { name: "Check and clean up" }).click();
   await expect(
     page.getByRole("progressbar", { name: "Maintenance", exact: true }),
   ).toHaveAttribute("aria-valuenow", "100", { timeout: 15000 });
+  expect(maintenanceStarted).toBe(false);
+  await expect(page.getByText("Technical details", { exact: true })).toBeVisible();
+  await expect(page.locator(".maintenance-card").getByText("MediaHub Core",{exact:true})).toBeVisible();
+  await expect(page.getByText(/Media, backups, containers and the shared Docker build cache are preserved/)).toBeVisible();
+  await page.getByRole("button",{name:"Preview cleanup"}).click();
+  await page.getByRole("button",{name:"Review and approve (1)"}).click();
+  await page.keyboard.press("Escape");
+  expect(maintenanceStarted).toBe(false);
+  await page.getByRole("button",{name:"Review and approve (1)"}).click();
+  await page.getByRole("button",{name:"Remove reviewed items",exact:true}).click();
+  await expect(page.getByText("QA cleanup complete")).toBeVisible();
   expect(maintenanceStarted).toBe(true);
-  await expect(
-    page.getByText("Technical details", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("MediaHub Core", { exact: true })).toBeVisible();
-  await expect(page.getByText("Media stays protected")).toBeVisible();
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.goto("/__qa-components?view=preferences");
   await page.getByLabel("Workspace name").fill("Test workspace");
