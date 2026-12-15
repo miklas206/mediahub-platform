@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.117
+
+- MediaVPN 0.2.49 prøver igen ved kortvarigt manglende svar fra den separate MediaSeed-port. Den bevarer den senest bekræftede tildeling frem til sikkerhedsmargenen på ti sekunder. En forlængelse kræver fortsat samme port på både TCP og UDP.
+
 ## 0.6.116
 
 - MediaVPN 0.2.48 kan genoprette en tabt port på MediaSeeds dedikerede Proton-profil. Klienten venter på en bekræftet port og viser, når porten er fornyet.
