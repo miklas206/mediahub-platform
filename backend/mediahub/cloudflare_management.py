@@ -392,6 +392,9 @@ class CloudflareManagement:
                     "id": row["id"],
                     "name": row["name"],
                     "remote": row.get("config_src") == "cloudflare",
+                    "connection": row.get("status")
+                    if row.get("status") in ("healthy", "inactive", "down", "degraded")
+                    else None,
                 }
                 for row in tunnels
             ]

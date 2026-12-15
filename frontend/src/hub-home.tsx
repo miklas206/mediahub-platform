@@ -178,7 +178,7 @@ export function buildHubEntries({
           return {
             id: entry.id,
             name: "MediaSeed",
-            description: "Independent Seedbox app",
+            description: "Independent MediaSeed app",
             category: definition.category,
             path: mediaseed.openUrl || address.href,
             configured: true,

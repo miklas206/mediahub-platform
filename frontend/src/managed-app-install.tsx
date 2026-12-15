@@ -130,7 +130,7 @@ export function ManagedAppInstallPage({
       <Panel
         title={t(
           kind === "mediaseed"
-            ? "Independent Seedbox app"
+            ? "Independent MediaSeed app"
             : "Independent VPN app",
         )}
       >
@@ -144,6 +144,13 @@ export function ManagedAppInstallPage({
         <p>
           {t(
             "Install the app on this MediaHub host. Existing accounts, settings, VPN profiles and downloads are preserved. Hub login and your theme are available in the app.",
+          )}
+        </p>
+        <p className="muted">
+          {t(
+            kind === "mediavpn"
+              ? "MediaVPN needs the /dev/net/tun device for WireGuard. If preparation reports it missing, enable TUN for this host and retry preparation. Downloads remain blocked until the route is verified."
+              : "Some older links use the name Seedbox. MediaSeed is the standalone app. Choose a VPN profile and a writable folder before adding your first torrent.",
           )}
         </p>
         {data?.repository && <p>

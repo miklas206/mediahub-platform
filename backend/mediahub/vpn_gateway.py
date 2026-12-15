@@ -30,6 +30,7 @@ from mediahub.cloudflare_management import API, hostname
 from mediahub.contracts import StrictModel
 from mediahub.db import InstalledApp, Setting
 from mediahub.errors import DomainError
+from mediahub.gateway_evidence import check_local, tunnel_snapshot
 from mediahub.plex_forwarding import PlexForwarding
 
 KEY = "vpn-web-gateway"
@@ -100,6 +101,7 @@ class VPNGateway:
         self.zones = []
         self.discovery_issue = None
         self.plex_forwarding = PlexForwarding(self)
+        self.check_local = check_local
         # Restore approved published hub origins before any SSO/API request;
         # startup must not depend on the next external reconciliation cycle.
         state = self.state()
@@ -367,6 +369,10 @@ class VPNGateway:
             "status",
             "message",
             "certificateReady",
+            "localReady",
+            "dnsReady",
+            "evidenceAt",
+            "lastSuccessAt",
             "httpsVerified",
             "checkedAt",
         )
@@ -375,6 +381,8 @@ class VPNGateway:
             issues.append(self.discovery_issue)
         routes = [{key: row.get(key) for key in route_keys} for row in state["routes"]]
         for row in routes:
+            if not state["enabled"] or not 0 <= time.time() - (row.get("evidenceAt") or 0) <= 90:
+                row.update(dnsReady=None, localReady=None)
             if row.get("httpsVerified") and (
                 not state["enabled"]
                 or self.gateway.get("ready") is not True
@@ -394,6 +402,9 @@ class VPNGateway:
             "plexPort": self.plex_forwarding.public(state),
             "routes": routes,
             "apps": self.svc.cloudflare_management.public()["apps"],
+            "legacyConnections": tunnel_snapshot(
+                self.svc.cloudflare_management, self.svc.cloudflare_tunnel
+            ),
             "zones": copy.deepcopy(self.zones),
             "profiles": copy.deepcopy(self.profiles),
             "gateway": copy.deepcopy(self.gateway),
@@ -410,6 +421,19 @@ class VPNGateway:
         }
 
     async def public(self, force=False):
+        # A legacy connector may coexist with the Proton gateway. Refresh
+        # only an explicitly configured monitor or existing managed tunnels.
+        if force or time.monotonic() >= self.runtime_at:
+            manager = self.svc.cloudflare_management
+            monitor = self.svc.cloudflare_tunnel
+            if manager.state().get("tunnels") and manager.configured():
+                with contextlib.suppress(DomainError, httpx.HTTPError, TimeoutError):
+                    async with asyncio.timeout(5):
+                        await manager.discover(force=force)
+            if getattr(monitor, "status_url", None):
+                with contextlib.suppress(DomainError, httpx.HTTPError, TimeoutError):
+                    async with asyncio.timeout(5):
+                        await monitor.status(force=force)
         if not self.lock.locked():
             async with self.lock:
                 await self.discover(force)
@@ -1021,6 +1045,7 @@ class VPNGateway:
                 }
                 active, machine_routes = [], []
                 for row in state["routes"]:
+                    row.update(dnsReady=None, localReady=None, evidenceAt=int(time.time()))
                     if not state["enabled"]:
                         continue
                     try:
@@ -1030,7 +1055,22 @@ class VPNGateway:
                         )
                         active.append(row)
                     except DomainError as error:
-                        row.update(status="blocked", message=error.message, httpsVerified=False)
+                        row.update(
+                            status="blocked",
+                            message=error.message,
+                            httpsVerified=False,
+                            localReady=False,
+                        )
+                local = {item["upstream"]: item for item in machine_routes}
+                limited = asyncio.Semaphore(8)
+
+                async def observe(address):
+                    async with limited:
+                        return address, await self.check_local(local[address])
+
+                replies = dict(await asyncio.gather(*(observe(url) for url in local)))
+                for row, machine in zip(active, machine_routes, strict=True):
+                    row.update(localReady=replies[machine["upstream"]], evidenceAt=int(time.time()))
                 # An app restart is not a request to remove its hostname. If
                 # every selected app is unavailable, preserve the last machine
                 # configuration and all owned DNS until inspection can recover.
@@ -1171,6 +1211,7 @@ class VPNGateway:
                         )
                         for row in rows:
                             await self.sync_record(state, row, address)
+                            row["dnsReady"] = True
                             if row["id"] not in active_ids:
                                 continue  # Keep DNS while the app is temporarily unavailable.
                             self.app_address(row)
@@ -1180,6 +1221,8 @@ class VPNGateway:
                                 if certificate and self.gateway.get("ready") is True
                                 else {"reachable": False}
                             )
+                            if probe["reachable"]:
+                                row["lastSuccessAt"] = int(time.time())
                             row.update(
                                 certificateReady=certificate,
                                 httpsVerified=probe["reachable"],
@@ -1197,6 +1240,8 @@ class VPNGateway:
                             )
                     except DomainError as error:
                         for row in rows:
+                            if error.code.startswith("dns_") and row.get("dnsReady") is None:
+                                row["dnsReady"] = False
                             row.update(
                                 status="conflict" if "conflict" in error.code else "blocked",
                                 message=error.message,

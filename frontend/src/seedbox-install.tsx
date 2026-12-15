@@ -167,6 +167,10 @@ export function SeedboxInstallPage() {
   return (
     <div className="stack seedbox-wizard">
       <Link to="/">{t("Back to MediaHub")}</Link>
+      <p className="muted">
+        {t("This older Seedbox guide uses a dedicated host. Opening MediaSeed leaves these settings and transfers in place.")}{" "}
+        <Link to="/store/mediaseed">MediaSeed</Link>
+      </p>
       {targets && !targets.bound && (
         <Panel title={t("Choose your dedicated Seedbox host")}>
           <p>

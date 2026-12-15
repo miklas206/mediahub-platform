@@ -1,4 +1,7 @@
 {
+  "This older Seedbox guide uses a dedicated host. Opening MediaSeed leaves these settings and transfers in place.": "Denne ældre Seedbox-guide anvender en separat vært. Når du åbner MediaSeed, bevares indstillinger og overførsler her.",
+  "MediaVPN needs the /dev/net/tun device for WireGuard. If preparation reports it missing, enable TUN for this host and retry preparation. Downloads remain blocked until the route is verified.": "MediaVPN skal bruge enheden /dev/net/tun til WireGuard. Hvis den mangler, skal du give værten adgang til TUN og prøve klargøringen igen. Downloads er blokeret, til ruten er bekræftet.",
+  "Some older links use the name Seedbox. MediaSeed is the standalone app. Choose a VPN profile and a writable folder before adding your first torrent.": "Nogle ældre links bruger navnet Seedbox. MediaSeed er den selvstændige app. Vælg VPN-profil og en skrivbar mappe, før du tilføjer din første torrent.",
   "A Jellyfin key is saved.": "Der er gemt en nøgle til Jellyfin.",
   "No Jellyfin key is saved.": "Der er ingen gemt nøgle til Jellyfin.",
   "Stop sending new files to Jellyfin? The media files stay in place.": "Vil du stoppe nye scanninger i Jellyfin? Mediefilerne bliver liggende.",
@@ -3140,7 +3143,7 @@
   "No update available": "Ingen opdatering tilgængelig",
   "Not confirmed": "Ikke bekræftet",
   "Installation not confirmed": "Installation ikke bekræftet",
-  "Independent Seedbox app": "Selvstændig Seedbox-app",
+  "Independent MediaSeed app": "Selvstændig MediaSeed-app",
   "WireGuard connections": "WireGuard-forbindelser",
   "Independent VPN app": "Selvstændig VPN-app",
   "MediaVPN manages WireGuard profiles, server selection and port forwarding. MediaSeed only uses MediaVPN when you select it in MediaSeed.": "MediaVPN styrer WireGuard-profiler, servervalg og port-forwarding. MediaSeed bruger kun MediaVPN, når du selv vælger det i MediaSeed.",

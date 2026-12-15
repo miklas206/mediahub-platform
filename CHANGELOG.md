@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.114
+
+- MediaSeed 0.1.58 viser sidste svar fra torrentklienten, VPN-profil og en vedvarende RSS-kvittering. Ældre Seedbox-links forklares i begge installationsguider.
+- MediaVPN 0.2.46 kontrollerer ruten fra klienten og seneste WireGuard-håndtryk. Den samlede domæneguide viser DNS, lokal kontakt, eksisterende tunneler og tidspunkt for seneste vellykkede gennemgående forespørgsel.
+
 ## 0.6.113
 
 - MediaSeed 0.1.57 viser kildespor og undertekstkladder i biblioteket. Engelsk kan oversættes til dansk på serveren med de oprindelige tidskoder.

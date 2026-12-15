@@ -162,6 +162,7 @@ def gateway(logged_in, monkeypatch):
     monkeypatch.setattr(service, "cf", cf)
     monkeypatch.setattr(service, "vpn", vpn)
     monkeypatch.setattr(service, "probe", AsyncMock(return_value={"reachable": True}))
+    monkeypatch.setattr(service, "check_local", AsyncMock(return_value=True))
     return service, remote
 
 
@@ -391,6 +392,7 @@ def test_missing_phase_ruleset_creation_recovers_after_restart(logged_in, gatewa
     monkeypatch.setattr(restored, "cf", original)
     monkeypatch.setattr(restored, "vpn", service.vpn)
     monkeypatch.setattr(restored, "probe", service.probe)
+    monkeypatch.setattr(restored, "check_local", service.check_local)
     status = logged_in.portal.call(restored.reconcile, True)
     assert status["routes"][0]["status"] == "healthy"
     assert len(remote["ruleset"]["rules"]) == 1
@@ -1071,3 +1073,20 @@ def test_startup_restores_only_approved_published_hub_origin(
     assert ("https://hub.example.com" in service.svc.config.allowed_origins) is (
         published and enabled
     )
+
+
+def test_dns_local_and_last_public_result_are_independent(logged_in, gateway):
+    service, _ = gateway
+    row = configure(logged_in, service)["routes"][0]
+    assert row["dnsReady"] and row["localReady"] and row["httpsVerified"]
+    assert row["lastSuccessAt"] > 0
+    service.check_local.return_value = False
+    service.probe.return_value = {"reachable": False}
+    failed = logged_in.portal.call(service.reconcile, True)["routes"][0]
+    assert failed["dnsReady"] and not failed["localReady"] and not failed["httpsVerified"]
+    assert failed["lastSuccessAt"] == row["lastSuccessAt"]
+    state = service.state()
+    state["routes"][0]["evidenceAt"] -= 120
+    service.save(state)
+    stale = service.snapshot()["routes"][0]
+    assert stale["dnsReady"] is None and stale["localReady"] is None
