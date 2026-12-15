@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.107
+
+- MediaSeed 0.1.51 fordeler pladsen mellem RSS-feeds, viser forbrug og reservationer og prøver ventende poster igen, når der er plads.
+- MediaVPN 0.2.42 giver RSS en frisk klientmåling og kan indlæses uden Docker i isolerede SSO-prøver.
+
 ## 0.6.106
 
 - Persist active-job counts for approved updates and check again before installation. Keep one server queue across closed tabs and restarts.
