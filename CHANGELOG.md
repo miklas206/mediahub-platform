@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.118
+
+- MediaVPN 0.2.50 lukker straks MediaSeeds port ved en afvist forbindelse til porttjenesten. Efter en kort afbrydelse kan den hurtigere åbne igen, når både VPN-adresse, TCP og UDP er bekræftet på ny.
+
 ## 0.6.117
 
 - MediaVPN 0.2.49 prøver igen ved kortvarigt manglende svar fra den separate MediaSeed-port. Den bevarer den senest bekræftede tildeling frem til sikkerhedsmargenen på ti sekunder. En forlængelse kræver fortsat samme port på både TCP og UDP.
