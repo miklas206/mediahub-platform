@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.112
+
+- MediaSeed 0.1.56 lader en administrator parre en Windows-pc og sende valgte biblioteksfiler til HEVC-konvertering med en engangskode og særskilt bekræftelse.
+- En reservation overlever en afbrydelse. Serveren kontrollerer kilden, den modtagne video og originalens spor før udgivelse og kan kun overtage ustartede job.
+
 ## 0.6.111
 
 - MediaSeed 0.1.55 can scan existing libraries, report measured bitrates, skip shows and queue verified copies without replacing source files.
