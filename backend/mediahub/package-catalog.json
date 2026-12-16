@@ -1,14 +1,14 @@
 {
   "schema": "mediahub-packages/v1",
-  "sequence": 4,
-  "publishedAt": 1797377626,
+  "sequence": 5,
+  "publishedAt": 1797380883,
   "keyId": "0989d1a4ad9170d2",
   "apps": [
     {
       "app": "mediaupload",
-      "version": "0.1.45",
-      "sha256": "0a15da75bc42f9ee000f730e58361bef6d10ad22a5cb06f32ede1e1cf650995b",
-      "sourceCommit": "cf6e0ce61896eb178e471693642d92c035c04cb9",
+      "version": "0.1.46",
+      "sha256": "acd3a1cf9d1b7394deb2f8a9c1c3ca59c798d35e88ff7e5b95e2fd9f67158e38",
+      "sourceCommit": "c5ca1b6cac7e707646d656cb4373a73118d62be9",
       "minimumHub": "0.6.96",
       "minimumInstaller": 1
     },
@@ -29,5 +29,5 @@
       "minimumInstaller": 1
     }
   ],
-  "signature": "qWzV+UoGxNxq6IXQpF8QaZfHmB63IylHYav4+WnuBzHeKmK0lSEo0V0xhg4fCRKNwwzBCVd9mlvgX9tuuMSyCw=="
+  "signature": "5SINPAW8ecNMcixn7l3QJYbL6Tz6FDhFR3BaTpIoNClA3ylwlTRw2y3AsoDCLtM7Ig7DQp5VHyKphRT2ZiCxAA=="
 }

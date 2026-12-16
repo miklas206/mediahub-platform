@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.120
+
+- Giv felter, knapper og titler i uploadforløbet plads til tastaturfokus på pc og telefon.
+- Hold lange filnavne og avancerede valg inden for skærmen i WebKit.
+- Medtag MediaSeed 0.1.61 og den signerede MediaUpload 0.1.46.
+
 ## 0.6.119
 
 - Giv fokusrammer plads mellem knapper, tekst og skillelinjer på både pc og telefon.
