@@ -2,7 +2,6 @@ import { translateText, t } from "./i18n";
 import { NotificationPopup } from "./notification-popup";
 
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { api } from "./api";
 import { Panel } from "./phase2";
 
@@ -117,7 +116,6 @@ export function FjordHubUninstallPage() {
     plan?.preserveMounts.filter((mount) => mount.kind === "gpu") || [];
   return (
     <div className="stack">
-      <Link to="/">{t("Back to MediaHub")}</Link>
       <h2>{t("Uninstall FjordHub")}</h2>
       <p>
         {t(

@@ -1,4 +1,3 @@
-import { NavIcon } from "./nav-icon";
 import { isFjordHubInstalled, type FjordHubInstallation } from "./fjordhub-status";
 import { getLocale, translateText, t } from "./i18n";
 import { ServiceIcon } from "./service-icon";
@@ -1815,6 +1814,7 @@ export function ImportSummary() {
 }
 
 export function SettingsExtensions({
+  heading,
   general,
   appearance,
   maintenance,
@@ -1822,6 +1822,7 @@ export function SettingsExtensions({
   sections = {},
   advanced = false,
 }: {
+  heading?: ReactNode;
   general: ReactNode;
   appearance?: ReactNode;
   maintenance: ReactNode;
@@ -1834,8 +1835,8 @@ export function SettingsExtensions({
   const setTab = (value: string) => setParameters({ section: value });
   useEffect(() => {
     if (!advanced && ["Network", "Agent", "Advanced"].includes(tab))
-      setTab("General");
-  }, [advanced, tab]);
+      setParameters({ section: "General" });
+  }, [advanced, tab, setParameters]);
   const network = useLoad<{ pending: NetworkConfig }>("/network");
   const [edited, setEdited] = useState<NetworkConfig>();
   const [message, setMessage] = useState("");
@@ -1850,21 +1851,33 @@ export function SettingsExtensions({
     ...["Activity", "Logs"].filter((name) => sections[name]),
     ...(advanced ? ["Network", "Agent", "Advanced"] : []),
   ];
+  const tabLabel = (name: string) => name === "Appearance" ? t("User settings") : t(name);
   return (
     <div className="settings-content stack">
-      <div className="settings-tabs" role="tablist" aria-label={t("Settings")}>
-        {tabs.map((tabName) => (
-          <button
-            role="tab"
-            aria-selected={tab === tabName}
-            className={tab === tabName ? "active" : ""}
-            key={tabName}
-            onClick={() => setTab(tabName)}
-          >
-            <NavIcon name={tabName} size={18}/>{tabName === "Appearance" ? t("User settings") : t(tabName)}
-          </button>
-        ))}
-      </div>
+      <header className="settings-heading">
+        {heading}
+        <select
+          className="settings-picker"
+          aria-label={t("Settings")}
+          value={tab}
+          onChange={(event) => setTab(event.currentTarget.value)}
+        >
+          {tabs.map((name) => <option key={name} value={name}>{tabLabel(name)}</option>)}
+        </select>
+        <div className="settings-tabs" role="tablist" aria-label={t("Settings")}>
+          {tabs.map((tabName) => (
+            <button
+              role="tab"
+              aria-selected={tab === tabName}
+              className={tab === tabName ? "active" : ""}
+              key={tabName}
+              onClick={() => setTab(tabName)}
+            >
+              {tabLabel(tabName)}
+            </button>
+          ))}
+        </div>
+      </header>
       {tab === "General" && general}
       {tab === "Appearance" && appearance}
       {tab === "Healthcheck" && maintenance}

@@ -892,7 +892,6 @@ nav a.active {
 .maintenance-action:hover {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
-  transform: translateY(-1px);
 }
 .maintenance-action span {
   min-width: 0;

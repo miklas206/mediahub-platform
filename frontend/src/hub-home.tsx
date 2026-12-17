@@ -624,7 +624,11 @@ export function HubHome({
         ) : (
           <div className="hub-app-grid reference-app-grid">
             {visible.map((entry) => (
-              <HubAppCard entry={entry} key={entry.id}>
+              <HubAppCard
+                entry={entry}
+                key={entry.id}
+                hasDetails={entry.configured && !!(entry.localUrl || entry.externalUrl || entry.removableApp)}
+              >
                 {entry.id === "org.mediahub.seedbox" && entry.statusDetail && mediaseed.data?.configured && (
                   <p className="hub-client-detail">{t(entry.statusDetail)}</p>
                 )}

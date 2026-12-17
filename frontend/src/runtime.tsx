@@ -1377,7 +1377,6 @@ export function AppRuntimePage({ apps, appsError, administrator=false }: { apps?
   return (
     <div className="stack">
       <div className="runtime-toolbar">
-        <Link to="/">{t("Back to MediaHub")}</Link>
         <button onClick={reload}>{t("Refresh status")}</button>
         {data?.view === "seedbox" && (
           <Link to={`/apps/${appId}/install`}>{t("Review installation")}</Link>

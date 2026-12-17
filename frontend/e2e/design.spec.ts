@@ -6,12 +6,27 @@ import type { Torrent } from "../src/torrent-list";
 import type { RetentionRule } from "../src/torrent-retention";
 import danish from "../src/locales/da.json" with { type: "json" };
 
-test("compact branding and settings tabs fit narrow screens without horizontal scrolling", async ({ page }) => {
+test("compact branding and settings navigation fit narrow screens without horizontal scrolling", async ({ page }) => {
   await designFixtures(page);
   await page.goto("/settings");
-  await expect(page.locator(".settings-tabs")).toBeVisible();
-  for (const width of [768, 960, 390]) {
+  const picker = page.locator(".settings-picker");
+  const tabs = page.locator(".settings-tabs");
+  for (const width of [768, 960, 390, 320, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    if (width <= 760) {
+      await expect(tabs).toBeHidden();
+      await expect(picker).toBeVisible();
+      expect(await picker.locator("option").allTextContents()).toEqual(
+        await tabs.locator('[role="tab"]').allTextContents(),
+      );
+      await picker.selectOption("Users");
+      await expect(page).toHaveURL(/section=Users/);
+      await expect(picker).toHaveValue("Users");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      continue;
+    }
+    await expect(picker).toBeHidden();
+    await expect(tabs).toBeVisible();
     await expect.poll(() => page.locator(".settings-tabs").evaluate((tabs) => {
       const bounds = tabs.getBoundingClientRect();
       return tabs.scrollWidth <= tabs.clientWidth && Array.from(tabs.querySelectorAll("button")).every((button) => {
@@ -29,13 +44,36 @@ test("compact branding and settings tabs fit narrow screens without horizontal s
   }
 });
 
-test("focus rings on settings tabs clear neighbouring buttons and the panel edges", async ({ page }) => {
+test("focus rings on settings navigation clear neighbouring controls and the panel edges", async ({ page }) => {
+  await designFixtures(page);
   await page.goto("/settings?section=Appearance");
   const tabs = page.locator(".settings-tabs");
-  await expect(tabs).toBeVisible();
   for (const width of [320, 390, 768, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await page.keyboard.press("Tab");
+    if (width <= 760) {
+      const picker = page.locator(".settings-picker");
+      await expect(picker).toBeVisible();
+      await picker.focus();
+      const metrics = await picker.evaluate((node) => {
+        const styles = getComputedStyle(node);
+        const box = node.getBoundingClientRect();
+        const title = node.parentElement!.querySelector(".page-heading")!.getBoundingClientRect();
+        const extent = Math.max(0, parseFloat(styles.outlineOffset) + parseFloat(styles.outlineWidth));
+        return {
+          focused: node.matches(":focus-visible") && parseFloat(styles.outlineWidth) > 0,
+          clearance: Math.min(box.x, innerWidth - box.right, Math.max(box.left - title.right, box.top - title.bottom)) - extent,
+          height: box.height,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      expect(metrics.focused).toBe(true);
+      expect(metrics.clearance).toBeGreaterThanOrEqual(3);
+      expect(metrics.height).toBeGreaterThanOrEqual(44);
+      expect(metrics.overflow).toBeLessThanOrEqual(1);
+      continue;
+    }
+    await expect(tabs).toBeVisible();
     await tabs.locator("button").first().focus();
     await expect(tabs.locator("button:focus-visible")).toHaveCount(1);
     const clearance = await tabs.evaluate((panel) => {

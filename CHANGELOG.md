@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.121
+
+- Vis logoet først og saml navigationen og vejen tilbage til MediaHub i toppen.
+- Vis flere apps på telefonen. Appkort kan foldes ud for at vise detaljer, og i Indstillinger kan du vælge side ved overskriften.
+- Brug skærmbredden til overførselstal, forbindelser og uploadtrin. Giv Konvertering en særskilt række med understregede faner på telefonen.
+- Medtag MediaSeed 0.1.71, MediaVPN 0.2.55 og de signerede pakker MediaUpload 0.1.47, Video Downloader 1.4.9 og Plex GPU Transcoder 0.4.8.
+
 ## 0.6.120
 
 - Giv felter, knapper og titler i uploadforløbet plads til tastaturfokus på pc og telefon.

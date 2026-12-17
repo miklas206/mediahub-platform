@@ -166,7 +166,6 @@ export function SeedboxInstallPage() {
     data?.transaction.state === "Installing" ? 10 : (data?.step ?? 0);
   return (
     <div className="stack seedbox-wizard">
-      <Link to="/">{t("Back to MediaHub")}</Link>
       <p className="muted">
         {t("This older Seedbox guide uses a dedicated host. Opening MediaSeed leaves these settings and transfers in place.")}{" "}
         <Link to="/store/mediaseed">MediaSeed</Link>

@@ -16,7 +16,7 @@ type Choice = {
   label: string;
   kind: "movies" | "tv" | "other" | "appdata" | "temp";
 };
-export function PlexInstallPage({ embedded = false }: { embedded?: boolean }) {
+export function PlexInstallPage() {
   const { data, error } = useLoad<{ hostId: string; storage: Choice[] }>(
     "/plex/install-options",
   );
@@ -109,7 +109,6 @@ export function PlexInstallPage({ embedded = false }: { embedded?: boolean }) {
   };
   return (
     <div className="stack app-install-page">
-      {!embedded && <Link to="/">{t("Back to MediaHub")}</Link>}
       <header>
         <p className="eyebrow">{t("YOUR MEDIA, YOUR SERVER")}</p>
         <h1>

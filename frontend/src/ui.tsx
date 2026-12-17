@@ -52,6 +52,7 @@ import {
 } from "react-router-dom";
 import {
   Activity as ActivityIcon,
+  ArrowLeft,
   Box,
   Bell,
   Download,
@@ -379,6 +380,8 @@ export function Shell({
   const runtimePage =
     location.pathname.startsWith("/apps/") && !windowsSharePage;
   const storePage = location.pathname.startsWith("/store/");
+  const appPage = runtimePage || windowsSharePage || storePage ||
+    location.pathname.startsWith("/app-settings/") || location.pathname.startsWith("/integrations/");
   const activeApp = navigationApps?.find((app) => app.detailPath === location.pathname);
   const setupName = installationName(location.pathname);
   const title = setupName ||
@@ -392,6 +395,37 @@ export function Shell({
         : storePage
           ? "Apps"
           : location.pathname.startsWith("/app-settings/") ? "App status" : "Home");
+  const appearancePage = location.pathname === "/settings" &&
+    new URLSearchParams(location.search).get("section") === "Appearance";
+  const managedKind = setupName && ["MediaSeed", "MediaVPN"].includes(setupName)
+    ? setupName.toLowerCase() : undefined;
+  const pageHeading = (
+    <div className="page-heading">
+      <div>
+        <span className="eyebrow">
+          {title === "Overview" ? t("CONTROL ROOM") : t("WORKSPACE")}
+        </span>
+        <h1 className={managedKind ? "managed-app-title" : undefined}>
+          {managedKind && <ServiceIcon packageId={'org.mediahub.' + managedKind} size={28} />}
+          {appearancePage ? t("Appearance") : translateText(title)}
+        </h1>
+        <p>
+          {appearancePage ? t("Make MediaHub feel like home.") : title === "Overview"
+            ? t("Your media stack, all in one place.")
+            : setupName ? t("Installation and settings") : translateText(pageDescription(title))}
+        </p>
+      </div>
+      {metrics && advancedMode && title !== "Overview" && (
+        <div className="host-chip">
+          <Server size={17} />
+          <span>
+            {t("MediaHub Core")}
+            <small title={metrics.hostname}>{t("Technical runtime details")}</small>
+          </span>
+        </div>
+      )}
+    </div>
+  );
   return (
     <div className="app-shell">
       {open && (
@@ -620,6 +654,12 @@ export function Shell({
       <div className="workspace">
         <HubTopbar username={user.username} displayName={displayName}
           tools={<>
+            {appPage && (
+              <Link className="hub-back-link" to="/" aria-label={t("Back to MediaHub")} title={t("Back to MediaHub")}>
+                <ArrowLeft size={18} aria-hidden="true" />
+                <span>{t("Back to MediaHub")}</span>
+              </Link>
+            )}
             <WorkspaceSearch
               destinations={[
                 ...navigation
@@ -653,6 +693,9 @@ export function Shell({
           <ShellNavigation placement="integrated" visible={visibleNavigation}/>
           <ShellNavigation placement="launcher" visible={visibleNavigation}/>
           <div className="breadcrumb">
+            <Link className="mobile-brand" to="/" aria-label="MediaHub">
+              <Brand />
+            </Link>
             <button
               className="mobile-menu icon-button"
               aria-label={open ? t("Close navigation") : t("Open navigation")}
@@ -663,42 +706,12 @@ export function Shell({
             <span>{displayName}</span>
             <ChevronRight size={15} />
             <strong>{t(title)}</strong>
-            <Link className="mobile-brand" to="/" aria-label="MediaHub">
-              <Brand />
-            </Link>
           </div>
         </HubTopbar>
         <ShellNavigation placement="dock" visible={visibleNavigation}/>
         <main className="main-content">
-          {(runtimePage || windowsSharePage || storePage || location.pathname.startsWith("/integrations/")) && <Link className="hub-back-link" to="/">← {t("Back to MediaHub")}</Link>}
-          {!runtimePage && !location.pathname.startsWith("/app-settings/") && !["/", "/apps", "/store"].includes(location.pathname) && (
-            <div className="page-heading">
-              <div>
-                <span className="eyebrow">
-                  {title === "Overview" ? t("CONTROL ROOM") : t("WORKSPACE")}
-                </span>
-                <h1>
-                  {location.pathname === "/settings" && new URLSearchParams(location.search).get("section") === "Appearance" ? t("Appearance") : translateText(title)}
-                </h1>
-                <p>
-                  {location.pathname === "/settings" && new URLSearchParams(location.search).get("section") === "Appearance" ? t("Make MediaHub feel like home.") : title === "Overview"
-                    ? t("Your media stack, all in one place.")
-                    : setupName ? t("Installation and settings") : translateText(pageDescription(title))}
-                </p>
-              </div>
-              {metrics && advancedMode && title !== "Overview" && (
-                <div className="host-chip">
-                  <Server size={17} />
-                  <span>
-                    {t("MediaHub Core")}
-                    <small title={metrics.hostname}>
-                      {t("Technical runtime details")}
-                    </small>
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+          {!runtimePage && !location.pathname.startsWith("/app-settings/") &&
+            !["/", "/apps", "/store", "/settings"].includes(location.pathname) && pageHeading}
           {error && <Notice>{translateText(error)}</Notice>}
           {connection === "disconnected" && location.pathname !== "/updates" && (
             <Notice tone="warning">
@@ -796,6 +809,7 @@ export function Shell({
                     path="/settings"
                     element={
                       <SettingsExtensions
+                        heading={pageHeading}
                         general={
                           <LayoutGroup id="settings-general-layout" className="settings-general-compact stack">
                             <LayoutGroup id="settings-general-cards">

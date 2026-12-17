@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ServiceIcon } from "./service-icon";
 import { t } from "./startup-language";
@@ -97,7 +98,9 @@ export function HubFooter({ version }: { version?: string }) {
 export function HubAppCard({
   entry,
   children,
+  hasDetails = false,
 }: {
+  hasDetails?: boolean;
   entry: Pick<
     HubEntry,
     | "id"
@@ -110,8 +113,10 @@ export function HubAppCard({
   >;
   children?: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
   return (
     <article
+      data-details={hasDetails ? (expanded ? "open" : "closed") : undefined}
       className={`hub-app-card ${entry.configured ? "configured" : "setup"}`}
       data-app-id={entry.id}
     >
@@ -134,6 +139,18 @@ export function HubAppCard({
           </span>
         </div>
       </div>
+      {hasDetails && (
+        <button
+          type="button"
+          className="hub-card-details"
+          aria-label={t("Details") + " · " + t(entry.name)}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {t("Details")}
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+      )}
       <p className="hub-card-description">{t(entry.description)}</p>
       {children}
     </article>

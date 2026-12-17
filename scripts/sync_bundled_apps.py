@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -50,12 +51,22 @@ def sync(source_root, destination):
 
             output = target / relative
             output.parent.mkdir(parents=True, exist_ok=True)
-            # The two Hub-specific builds use the same icon initialization as Core.
-            shared = Path(__file__).resolve().parents[1] / "frontend/public/brand/brand-icons.js"
-            if relative.as_posix() == kind + "/static/themes/brand-icons.js" and shared.is_file():
-                path = shared
+            # First-party bundles use the same brand and motion controls as the Hub.
+            static = Path(kind) / "static"
+            public = Path(__file__).resolve().parents[1] / "frontend/public"
+            pond = public / "themes/duck-pond.js"
+            assets = {
+                static / "themes/brand-icons.js": public / "brand/brand-icons.js",
+                static / "themes/duck-pond.js": pond,
+            }
+            if relative in assets and assets[relative].is_file():
+                path = assets[relative]
             shutil.copyfile(path, output)
             content = output.read_bytes()
+            if relative == static / "index.html" and pond.is_file():
+                revision = hashlib.sha256(pond.read_bytes()).hexdigest()[:12].encode()
+                content = re.sub(rb"(?<=/themes/duck-pond[.]js[?]v=)[a-f0-9]+", revision, content)
+                output.write_bytes(content)
             if output.suffix.lower() in {
                 ".py",
                 ".js",

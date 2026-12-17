@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { Download, RefreshCw } from "lucide-react";
 import { api } from "./api";
 import { Panel } from "./phase2";
-import { ServiceIcon } from "./service-icon";
 import { useData } from "./use-data";
 import { t, translateText } from "./i18n";
 import { NotificationPopup } from "./notification-popup";
@@ -123,10 +122,6 @@ export function ManagedAppInstallPage({
   }
   return (
     <div className="stack managed-app-setup">
-      <h2 className="managed-app-title">
-        <ServiceIcon packageId={packageId} />
-        {name}
-      </h2>
       <Panel
         title={t(
           kind === "mediaseed"

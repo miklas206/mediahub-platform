@@ -3,7 +3,7 @@ id: org.mediahub.mediavpn
 name: MediaVPN
 description: Manage WireGuard profiles and verify VPN connections.
 category: network
-version: 0.2.51
+version: 0.2.55
 maintainer: {name: MediaHub contributors}
 icon: mediavpn
 repository: https://github.com/miklas206/mediavpn

@@ -93,6 +93,19 @@ for (const width of [1440, 390, 320])
     });
     await page.goto("/");
     const card = page.locator('[data-app-id="org.mediahub.seedbox"]');
+    const details = card.locator(".hub-card-details");
+    await expect(card.locator(".app-uptime")).toBeVisible();
+    if (width <= 760) {
+      await expect(details).toHaveAttribute("aria-expanded", "false");
+      await expect(card.locator(".app-address-links")).toBeHidden();
+      await expect(card.locator(".hub-card-action")).toBeVisible();
+      const compact = await card.boundingBox();
+      await details.click();
+      await expect(details).toHaveAttribute("aria-expanded", "true");
+      expect((await card.boundingBox())!.height).toBeGreaterThan(compact!.height);
+    } else {
+      await expect(details).toBeHidden();
+    }
     await expect(
       card.getByRole("link", { name: origin + "/", exact: true }),
     ).toHaveAttribute("href", origin + "/");

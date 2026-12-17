@@ -209,39 +209,64 @@
   min-width: 0;
   margin-inline: auto;
 }
-.settings-content > :not(.settings-tabs) {
+.settings-content > :not(.settings-heading) {
   contain: inline-size;
   width: 100%;
   min-width: 0;
 }
+.settings-heading {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.settings-heading .page-heading { margin: 0; }
+.settings-heading .settings-picker { display: none; }
 .settings-tabs {
   display: flex;
-  /* Leave room for the keyboard outline on all four sides. */
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  width: fit-content;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
   max-width: 100%;
-  margin-inline: auto;
-  justify-content: center;
+  justify-content: flex-start;
 }
 .settings-tabs button {
-  flex: none;
-  white-space: nowrap;
-  min-height: 40px;
-  padding: 8px 12px;
-  border-color: transparent;
+  position: relative;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: .84rem;
 }
-.settings-tabs .active {
-  color: var(--accent);
-  background: var(--accent-bg);
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+.settings-tabs .active { color: var(--accent); }
+.settings-tabs .active::after {
+  content: "";
+  position: absolute;
+  height: 3px;
+  inset: auto 5px -8px;
+  background: currentColor;
+  border-radius: 2px;
+}
+@media (max-width: 760px) {
+  .settings-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-heading .page-heading { flex: 1 1 135px; min-width: 0; }
+  .settings-heading .page-heading h1 { overflow-wrap: anywhere; }
+  .settings-heading .settings-picker {
+    display: inline-flex;
+    width: min(100%, 12rem);
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .settings-heading .settings-tabs { display: none; }
 }
 .wizard-shell {
   min-height: 100dvh;

@@ -12,7 +12,12 @@ it('independent app bundles generate exactly the same colors as MediaHub', () =>
   }
 });
 it('ships identical shared engines and pond assets in each bundled app', () => {
-  for (const app of ['mediaseed','mediavpn']) for (const name of ['appearance-tokens.js','duck-pond.js','duck-pond.css','duck.svg']) {
-    expect(readFileSync(new URL('../../docker/bundled/'+app+'/'+app+'/static/themes/'+name,import.meta.url),'utf8')).toBe(readFileSync(new URL('../public/themes/'+name,import.meta.url),'utf8'));
+  const readAsset = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  for (const app of ['mediaseed', 'mediavpn']) {
+    for (const name of ['appearance-tokens.js', 'environment.css', 'duck-pond.js', 'duck-pond.css', 'duck.svg']) {
+      const current = readAsset('../public/themes/' + name);
+      expect(readAsset('../../docker/bundled/' + app + '/' + app + '/static/themes/' + name)).toBe(current);
+    }
   }
 });

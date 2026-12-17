@@ -5,7 +5,7 @@ import { AppControlPanel, type AppControls } from "./app-controls";
 import { t } from "./i18n";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Save, RotateCcw } from "lucide-react";
+import { ExternalLink, Save, RotateCcw } from "lucide-react";
 import { api } from "./api";
 import { useData } from "./use-data";
 import { NotificationPopup } from "./notification-popup";
@@ -80,14 +80,9 @@ export function AppSettingsPage({
   return (
     <div className="stack app-status-page">
       {!embedded && (
-        <>
-          <Link className="text-link" to="/">
-            <ArrowLeft size={16} /> {t("Back to MediaHub")}
-          </Link>
-          <h1>
-            {data?.name || "App"} · {t("App status")}
-          </h1>
-        </>
+        <h1>
+          {data?.name || "App"} · {t("App status")}
+        </h1>
       )}
       {(error || failure) && (
         <NotificationPopup tone="danger">{failure || error}</NotificationPopup>
