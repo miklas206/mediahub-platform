@@ -96,6 +96,43 @@ for (const width of [1440, 390, 320])
     const details = card.locator(".hub-card-details");
     await expect(card.locator(".app-uptime")).toBeVisible();
     if (width <= 760) {
+      const menu = page.locator(".mobile-menu");
+      const drawer = page.locator("#workspace-menu");
+      const header = page.locator(".workspace .topbar");
+      const footer = page.locator(".main-content > .footer");
+      await expect(menu).toHaveAttribute("aria-controls", "workspace-menu");
+      await expect(drawer).toHaveJSProperty("inert", true);
+      await expect(footer).toHaveCSS("position", "static");
+      await expect(page.locator(".mobile-dock")).toHaveCount(0);
+      for (const viewport of [{ width, height: 640 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+        const top = await page.evaluate(() => window.scrollY);
+        const box = (await header.boundingBox())!;
+        expect(box.y).toBe(0);
+        expect(box.height).toBeLessThanOrEqual(64);
+        await menu.click();
+        await expect(menu).toHaveAttribute("aria-expanded", "true");
+        await expect(drawer).toHaveJSProperty("inert", false);
+        await expect(page.locator(".workspace")).toHaveJSProperty("inert", true);
+        const close = drawer.locator(".sidebar-close");
+        await expect(close).toBeFocused();
+        await expect(close).toBeInViewport();
+        expect(await page.evaluate(() => window.scrollY)).toBe(top);
+        await drawer.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
+        await expect(drawer.locator(".sidebar-bottom")).toBeInViewport();
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(close).toBeFocused();
+        await expect(close).toBeInViewport();
+        await expect(drawer).toHaveJSProperty("scrollTop", 0);
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeFocused();
+        await expect(drawer).toHaveJSProperty("inert", true);
+        expect(await page.evaluate(() => window.scrollY)).toBe(top);
+      }
+      await page.setViewportSize({ width, height: 1000 });
       await expect(details).toHaveAttribute("aria-expanded", "false");
       await expect(card.locator(".app-address-links")).toBeHidden();
       await expect(card.locator(".hub-card-action")).toBeVisible();

@@ -9,10 +9,9 @@
   .mobile-brand .brand img { width: 23px; height: 23px; }
 }
 
-/* Keep tabbed controls in view between the fixed header and footer. */
-html:has(.app-shell) { scroll-padding-block: 76px 60px; }
-@media (max-width: 760px) {
-  html:has(.app-shell) { scroll-padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
+/* Only desktop content scrolls between two fixed bars. */
+@media (width > 760px) and (height > 500px), (width > 1039px) {
+  html:has(.app-shell) { scroll-padding-block: 76px 60px; }
 }
 
 @media (max-width: 680px) {

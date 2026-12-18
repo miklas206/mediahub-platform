@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   appearanceTokens,
+  applyAppearance,
+  phoneLayout,
   applySavedAppearance,
   beginAppearanceSave,
   clearAppearancePreview,
@@ -131,6 +133,24 @@ describe("personal appearance", () => {
           }
     },
   );
+
+  it("keeps the phone menu in the header without overwriting previews or saved layouts", () => {
+    let phone = true;
+    const dataset = { theme: "dark", navigation: "" };
+    vi.stubGlobal("document", {
+      documentElement: { dataset, style: { setProperty: vi.fn(), removeProperty: vi.fn() } },
+    });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: phone && query === phoneLayout }));
+    setAccountAppearance({ ...defaultAppearance, navigation: "dock-bottom" });
+    expect(dataset.navigation).toBe("sidebar");
+    previewAppearance({ ...defaultAppearance, navigation: "launcher" });
+    expect(dataset.navigation).toBe("sidebar");
+    phone = false;
+    applyAppearance();
+    expect(dataset.navigation).toBe("launcher");
+    clearAppearancePreview();
+    expect(dataset.navigation).toBe("dock-bottom");
+  });
 
   it("discards previews and removes overrides when resetting or leaving an account", () => {
     const properties = new Map<string, string>();

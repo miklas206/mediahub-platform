@@ -235,12 +235,12 @@ function preserveListInteraction(target, key) {
     for (const row of target.children) {
       const details = row.querySelectorAll('details');
       for (const index of opened.get(row.dataset[key]) || []) if (details[index]) details[index].open = true;
-      if (focusIndex >= 0 && row.dataset[key] === focusedKey) row.querySelectorAll(controls)[focusIndex]?.focus({preventScroll: true});
+      if (focusIndex >= 0 && row.dataset[key] === focusedKey && !row.contains(document.activeElement)) row.querySelectorAll(controls)[focusIndex]?.focus({preventScroll: true});
     }
   };
 }
 
-function renderTorrents() {
+function renderTorrents(live = false) {
   globalThis.MediaSeedList?.syncTrackers();
   const measured = torrentSnapshotValid ? torrentTraffic() : null;
   for (const [id, value] of [['seed-download-speed', measured ? `${bytes(measured.dl_info_speed)}/s` : '\u2014'], ['seed-upload-speed', measured ? `${bytes(measured.up_info_speed)}/s` : '\u2014'], ['seed-torrent-count', torrentSnapshotValid ? String(torrents.length) : '\u2014']]) {
@@ -259,7 +259,9 @@ function renderTorrents() {
   sortTorrentRows(rows, sort, document.querySelector('#sort-direction').value || (sort === 'name' ? 'asc' : 'desc'));
   const pending = [...pendingRemovals.values()].filter(row => !row.confirmed).length;
   document.querySelector('#count').textContent = t("{0} of {1} torrents{2}", {0: rows.length, 1: visible.length, 2: pending ? ' · ' + pending + ' fjernes' : ''});
-  const target = document.querySelector('#torrents'); const restoreInteraction = preserveListInteraction(target, 'hash'); const previousRows = new Map([...target.children].map(item=>[item.dataset.hash,item])); target.replaceChildren(); if (!rows.length) target.append(element('p', torrents.length ? t("No matching torrents") : torrentSnapshotValid ? t("No torrents") : t("Torrent client unavailable"), 'muted'));
+  const target = document.querySelector('#torrents');
+  const restoreInteraction = preserveListInteraction(target, 'hash');
+  const previousRows = new Map([...target.children].map(item => [item.dataset.hash, item]));
   const pageSize = [10,25,50,100].includes(Number(document.querySelector('#page-size').value)) ? Number(document.querySelector('#page-size').value) : 25;
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   torrentPage = Math.max(1, Math.min(torrentPage, pages));
@@ -267,14 +269,62 @@ function renderTorrents() {
   document.querySelector('#previous-page').disabled = torrentPage <= 1;
   document.querySelector('#next-page').disabled = torrentPage >= pages;
   document.querySelector('#page-status').textContent = t('Showing {0}–{1} of {2} · Page {3} of {4}', {0: rows.length ? start + 1 : 0, 1: Math.min(start + pageSize, rows.length), 2: rows.length, 3: torrentPage, 4: pages});
-  for (const [index, row] of rows.slice(start, start + pageSize).entries()) {
-    const signature=JSON.stringify([row,start+index,locale(),appRole,downloadsEnabled,row.download_history]);
-    const previous=previousRows.get(row.hash), item=previous?.seedSignature===signature?previous:seedTorrent(row,start+index);
-    item.seedSignature=signature; target.append(item);
+  // Never empty the live list while building the next sample. WebKit clamps
+  // the document scroll position to the temporary (nearly empty) page height.
+  const open = live ? [...target.querySelectorAll('.seed-is-expanded')] : [];
+  const visibleOpen = open.filter(item => {
+    const box = item.getBoundingClientRect();
+    return box.bottom > 0 && box.top < innerHeight;
+  });
+  const anchor = visibleOpen.find(item => item.contains(document.activeElement)) || visibleOpen[0];
+  const anchorTop = anchor?.getBoundingClientRect().top;
+  // insertBefore temporarily detaches a moved article in older browsers.
+  const offsets = open.flatMap(item => [...item.querySelectorAll('.seed-inline-content,.table-wrap,.seed-inline-tabs')])
+    .filter(node => node.scrollTop || node.scrollLeft)
+    .map(node => [node, node.scrollLeft, node.scrollTop]);
+  const context = JSON.stringify([locale(), appRole, downloadsEnabled, sort]);
+  const position = live ? window.scrollY : 0;
+  const next = rows.slice(start, start + pageSize).map((row, index) => {
+    const previous = previousRows.get(row.hash);
+    const signature = JSON.stringify(row);
+    if (previous?.seedContext === context && previous.seedSignature === signature) return previous;
+    const keep = previous?.seedContext === context ? previous : null;
+    const item = seedTorrent(row, start + index, keep);
+    item.seedContext = context;
+    item.seedSignature = signature;
+    return item;
+  });
+  if (!next.length) next.push(element('p', torrents.length ? t("No matching torrents") : torrentSnapshotValid ? t("No torrents") : t("Torrent client unavailable"), 'muted'));
+  // Replace obsolete rows in their slots. Moving a preserved open row through
+  // a temporary second copy of the list would also reset its inner scrollers.
+  const retained = new Set(next);
+  for (const [index, item] of next.entries()) {
+    const current = target.children[index];
+    if (!current) target.append(item);
+    else if (current === item) continue;
+    else if (!retained.has(current) && !item.isConnected) current.replaceWith(item);
+    else if (target.moveBefore && item.isConnected) target.moveBefore(item, current);
+    else target.insertBefore(item, current);
   }
+  while (target.children.length > next.length) target.lastElementChild.remove();
   restoreInteraction();
   globalThis.MediaSeedList?.renderSummary();
-
+  for (const [node, left, top] of offsets) {
+    if (!node.isConnected) continue;
+    if (node.scrollTop !== top) node.scrollTop = top;
+    if (node.scrollLeft !== left) node.scrollLeft = left;
+  }
+  if (!live) return;
+  // Speed labels and the queue summary can change the document height as
+  // well. Restore once, after the entire sample and before another input.
+  return () => {
+    if (anchor?.isConnected) {
+      const shift = anchor.getBoundingClientRect().top - anchorTop;
+      if (Math.abs(shift) >= 1) window.scrollBy({top:shift, behavior:'instant'});
+    } else if (position && window.scrollY !== position) {
+      window.scrollBy({top:position - window.scrollY, behavior:'instant'});
+    }
+  };
 }
 function torrentTraffic() {
   if (!torrents.every(row => ['dlspeed', 'upspeed'].every(key => typeof row[key] === 'number' && Number.isFinite(row[key]) && row[key] >= 0))) return;
@@ -298,9 +348,10 @@ function applyTorrentSnapshot(rows, request) {
     torrents = rows;
     globalThis.MediaSeedView?.beforeRows();
     for (const [hash, removal] of pendingRemovals) if (removal.confirmed && !torrents.some(row => row.hash === hash)) pendingRemovals.delete(hash);
-    renderTorrents();
-    globalThis.MediaSeedView?.afterRows();
+    const restorePosition = renderTorrents(true);
     renderTraffic(torrentTraffic()); renderTransferSummary();
+    restorePosition?.();
+    globalThis.MediaSeedView?.afterRows();
   } else {
     if (!torrents.length && (wasValid || !lastTorrentSample)) renderTorrents();
     renderTraffic();
@@ -339,15 +390,18 @@ async function refreshAuxiliary() {
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push(row);
         }
-        storage.replaceChildren(element('h2', t('Storage')));
+        // Commit all capacity cards at once so a refresh cannot temporarily
+        // shorten the page and pull readers away from the last torrent.
+        const cards = [element('h2', t('Storage'))];
         for (const rows of groups.values()) {
           const row = rows[0], card = element('article', undefined, 'storage-capacity');
           card.append(element('strong', rows.map(r => t(r.label)).join(' · ')), element('p', row.available === false ? t('Storage unavailable') : t('{0} used · {1} free · {2} total', {0: bytes(row.usedBytes), 1: bytes(row.freeBytes), 2: bytes(row.totalBytes)})));
           if (rows.some(r => r.id === 'local')) card.append(element('p', t('Local downloads share the system disk. Capacity includes the operating system, Docker images and app data, not just downloaded files.'), 'muted'));
           if (rows.length > 1) card.append(element('p', t('These folders share the same storage capacity.'), 'muted'));
           if (row.lowSpace) card.append(element('p', t('Low disk space'), 'cleanup-warning'));
-          storage.append(card);
+          cards.push(card);
         }
+        storage.replaceChildren(...cards);
       }
       catch { globalThis.MediaSeedStorage = null; globalThis.MediaSeedList?.renderSummary(); storage.textContent = t("Local storage unavailable"); storageRefreshAt = Date.now() + 30000; }
     })());

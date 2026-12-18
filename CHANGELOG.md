@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.122
+
+- På telefoner er logo, menu og kontoknapper samlet i én fast topbjælke. Versionsoplysningerne står nederst på siden.
+- Åbn menuen fra den aktuelle side. Luk med krydset, Escape eller et tryk udenfor, og fortsæt samme sted. Din gemte menu på computeren er uændret.
+- Medtag MediaSeed 0.1.74 med genveje til Konvertering og stabil læseposition i torrent- og fillister. Medtag MediaVPN 0.2.56 med direkte skift mellem Forbindelse og Cloudflare i toppen.
+
 ## 0.6.121
 
 - Vis logoet først og saml navigationen og vejen tilbage til MediaHub i toppen.

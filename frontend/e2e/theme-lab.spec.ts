@@ -388,7 +388,7 @@ for (const width of [1440, 390, 320]) test(`themed sidebar account dock and mobi
   await page.screenshot({path:`test-results/sidebar-${id}-${width}.png`,animations:"disabled"});
   if (width < 761) {await sidebar.getByRole("button",{name:"Close navigation",exact:true}).click();await expect(sidebar).not.toBeInViewport();}
  }
- if (width < 761) {await page.getByRole("button",{name:"Open navigation",exact:true}).click();await page.locator(".sidebar").getByRole("link",{name:"Home",exact:true}).click();await expect(page.locator(".sidebar")).not.toBeInViewport();}
+ if (width < 761) {await page.getByRole("button",{name:"Open navigation",exact:true}).click();await page.locator(".sidebar").getByRole("link",{name:"Apps",exact:true}).click();await expect(page).toHaveURL(/\/$/);await expect(page.locator(".sidebar")).not.toBeInViewport();}
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
@@ -419,24 +419,46 @@ for(const width of [1440,390,320]) test(`navigation layouts preview, persist and
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  for(const [id,label] of [["topbar","Top navigation"],["dock-top","Top dock"],["dock-bottom","Bottom dock"],["launcher","Compact menu"]]) {
   await page.getByRole("group",{name:"Navigation layout",exact:true}).getByRole("button",{name:new RegExp(label)}).click();
+  if(width<=760) {
+   await expect(page.locator("html")).toHaveAttribute("data-navigation","sidebar");
+   await expect(page.locator(".navigation-phone-help")).toBeVisible();
+   await expect(page.locator(".sidebar")).toHaveJSProperty("inert",true);
+   await page.locator(".mobile-menu").click();
+   await expect(page.locator(".sidebar-close")).toBeFocused();
+   await page.keyboard.press("Escape");
+   await expect(page.locator(".mobile-menu")).toBeFocused();
+   await page.setViewportSize({width:1440,height:900});
+  }
   await expect(page.locator("html")).toHaveAttribute("data-navigation",id);
   await expect(page.locator(".sidebar")).not.toBeVisible();await expect(page.locator(".shell-brand")).toBeVisible();await expect(page.locator(".shell-signout")).toBeVisible();
   if(id==="launcher") await page.locator(".shell-launcher summary").click();
   const nav=page.locator(id==="topbar"?".shell-navigation-integrated":id==="launcher"?".shell-navigation-launcher":".shell-navigation-dock");
   await expect(nav).toBeVisible();expect(await nav.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-  const box=await nav.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(width);
+  const box=await nav.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.screenshot({path:`test-results/navigation-${id}-${width}.png`,animations:"disabled"});
   await nav.getByRole("link",{name:"Overview",exact:true}).click();await expect(page).toHaveURL(/overview/);
+  await page.setViewportSize({width,height:900});
   // Unsaved previews return to the saved layout when leaving Appearance.
   await page.goto("/settings?section=Appearance");
   await page.getByRole("group",{name:"Navigation layout",exact:true}).getByRole("button",{name:new RegExp(label)}).click();
   await page.getByRole("button",{name:"Save",exact:true}).click();await expect(page.getByRole("button",{name:"Save",exact:true})).toBeDisabled();
-  await page.reload();await expect(page.locator("html")).toHaveAttribute("data-navigation",id);
-  await page.locator(".theme-choice").filter({hasText:"Soft Orbit"}).click();await expect(page.locator("html")).toHaveAttribute("data-navigation",id);
+  await page.reload();
+  const effective = width<=760 ? "sidebar" : id;
+  await expect(page.locator("html")).toHaveAttribute("data-navigation",effective);
+  await page.locator(".theme-choice").filter({hasText:"Soft Orbit"}).click();
+  await expect(page.locator("html")).toHaveAttribute("data-navigation",effective);
+  if(width<=760) {
+    await page.setViewportSize({width:844,height:390});
+    await expect(page.locator(".mobile-menu")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-navigation","sidebar");
+    await page.setViewportSize({width:1440,height:900});
+    await expect(page.locator("html")).toHaveAttribute("data-navigation",id);
+    await page.setViewportSize({width,height:900});
+  }
  }
  expect(writes).toHaveLength(4);expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.locator(".theme-choice").filter({hasText:"Edge Signal"}).click();
- await page.getByRole("button",{name:"Discard changes",exact:true}).click();await expect(page.locator("html")).toHaveAttribute("data-navigation","launcher");
+ await page.getByRole("button",{name:"Discard changes",exact:true}).click();await expect(page.locator("html")).toHaveAttribute("data-navigation",width<=760 ? "sidebar" : "launcher");
  await page.getByRole("group",{name:"Navigation layout",exact:true}).getByRole("button",{name:/Sidebar/}).click();await expect(page.locator("html")).toHaveAttribute("data-navigation","sidebar");
 });
 
@@ -630,7 +652,7 @@ for(const resource of ['example.com','tunnels']) test(`Cloudflare scoped permiss
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-for (const width of [1440,320]) test(`footer stays at viewport bottom across navigation and themes at ${width}px`,async({page})=>{
+for (const width of [1440,320]) test(`footer and phone header across navigation and themes at ${width}px`,async({page})=>{
  await mockHub(page);
  await page.setViewportSize({width,height:1000});
  await page.goto('/settings?section=Appearance');
@@ -640,6 +662,13 @@ for (const width of [1440,320]) test(`footer stays at viewport bottom across nav
   const check=async()=>{
    const footer=await page.locator('.footer').boundingBox();
    expect(footer).not.toBeNull();
+   if(width<=760) {
+    await expect(page.locator(".footer")).toHaveCSS("position","static");
+    const header=(await page.locator(".workspace .topbar").boundingBox())!;
+    expect(header.y).toBe(0);
+    expect(header.height).toBeLessThanOrEqual(64);
+    return;
+   }
    expect(Math.abs(footer!.y+footer!.height-1000)).toBeLessThanOrEqual(1);
    expect(footer!.x).toBe(0);
    expect(footer!.width).toBe(width);
@@ -648,7 +677,7 @@ for (const width of [1440,320]) test(`footer stays at viewport bottom across nav
     expect(dock.y+dock.height).toBeLessThanOrEqual(footer!.y);
    }
   };
-  await expect(page.locator('html')).toHaveAttribute('data-navigation',navigation);
+  await expect(page.locator('html')).toHaveAttribute('data-navigation',width<=760?'sidebar':navigation);
   await check();
   await page.evaluate(()=>{document.querySelector('main')!.style.minHeight='2000px';window.scrollTo(0,500);});
   await check();

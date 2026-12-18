@@ -1,12 +1,13 @@
 import { Brand, HubTopbar, HubFooter, installationName } from "./hub-frame";
 import "./assisted-setup.css";
 import { setupPath } from "./app-readiness";
-import { NavIcon } from "./nav-icon";
+import { phoneLayout } from "./appearance";
 import {
   lazy,
   Suspense,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -264,6 +265,29 @@ export function Shell({
   onLogout: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState(() => window.matchMedia(phoneLayout).matches);
+  const openMenu = useRef<HTMLButtonElement>(null);
+  const closeMenu = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const query = window.matchMedia(phoneLayout);
+    const change = () => {
+      setPhone(query.matches);
+      setOpen(false);
+    };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  useLayoutEffect(() => {
+    if (open) {
+      // Reset only the drawer when it was previously scrolled in landscape.
+      closeMenu.current?.closest("aside")?.scrollTo({ top: 0, behavior: "instant" });
+      closeMenu.current?.focus({ preventScroll: true });
+    } else if (wasOpen.current && phone) {
+      openMenu.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open, phone]);
   const [metrics, setMetrics] = useState<Metrics>();
   const [connection, setConnection] = useState<LiveConnectionState>("connecting");
   const live = connection === "connected";
@@ -431,14 +455,26 @@ export function Shell({
       {open && (
         <button
           className="scrim"
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
           aria-label={t("Close navigation")}
           onClick={() => setOpen(false)}
         />
       )}
-      <aside className={`sidebar ${open ? "open" : ""}`}>
+      <aside
+        id="workspace-menu"
+        className={`sidebar ${open ? "open" : ""}`}
+        inert={phone && !open}
+        onKeyDown={(event) => {
+          if (open && event.key === "Escape") {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+      >
         <div className="sidebar-heading">
           <Brand />
-          <button type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={() => setOpen(false)}><X size={18} /></button>
+          <button ref={closeMenu} type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={() => setOpen(false)}><X size={18} /></button>
         </div>
         <p className="nav-label">MEDIAHUB</p>
         <nav>
@@ -651,7 +687,7 @@ export function Shell({
           <SidebarClock />
         </div>
       </aside>
-      <div className="workspace">
+      <div className="workspace" inert={open}>
         <HubTopbar username={user.username} displayName={displayName}
           tools={<>
             {appPage && (
@@ -697,7 +733,10 @@ export function Shell({
               <Brand />
             </Link>
             <button
+              ref={openMenu}
               className="mobile-menu icon-button"
+              aria-expanded={open}
+              aria-controls="workspace-menu"
               aria-label={open ? t("Close navigation") : t("Open navigation")}
               onClick={() => setOpen(!open)}
             >
@@ -849,16 +888,6 @@ export function Shell({
           <HubFooter version={metrics?.version} />
         </main>
       </div>
-      <nav className="mobile-dock" aria-label={t("Quick navigation")}>
-        <NavLink to="/" end>
-          <NavIcon name="apps" size={19} />
-          <span>{t("Home")}</span>
-        </NavLink>
-        <NavLink to="/settings">
-          <NavIcon name="settings" size={19} />
-          <span>{t("Settings")}</span>
-        </NavLink>
-      </nav>
     </div>
   );
 }

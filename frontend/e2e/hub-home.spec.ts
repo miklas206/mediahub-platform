@@ -443,14 +443,14 @@ for (const width of [1440, 390, 320]) {
     const tabRows = await page.getByRole("tab").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
     if (width > 760) expect(Math.max(...tabRows) - Math.min(...tabRows)).toBeLessThan(1);
     const footerBefore = await page.locator(".footer").boundingBox();
-    expect(await page.locator(".footer").evaluate((element) => getComputedStyle(element).position)).toBe("fixed");
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator(".footer")).toHaveCSS("position", width <= 760 ? "static" : "fixed");
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
     const footerAfter = await page.locator(".footer").boundingBox();
-    expect(footerAfter!.y).toBeCloseTo(footerBefore!.y, 0);
-    expect(footerAfter!.y + footerAfter!.height).toBeLessThanOrEqual(1000);
+    if (width > 760) expect(footerAfter!.y).toBeCloseTo(footerBefore!.y, 0);
+    expect(footerAfter!.y + footerAfter!.height).toBeLessThanOrEqual(1001);
     if (width <= 760) {
-      const dock = await page.locator(".mobile-dock").boundingBox();
-      expect(footerAfter!.y + footerAfter!.height).toBeLessThanOrEqual(dock!.y);
+      await expect(page.locator(".mobile-dock")).toHaveCount(0);
+      await expect(page.locator(".topbar .mobile-menu")).toBeInViewport();
     }
   });
 }

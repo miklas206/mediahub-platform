@@ -1000,10 +1000,9 @@ test("mobile control center, navigation and narrow content remain usable", async
     "ready",
   );
   await expect(page.locator(".control-summary")).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Hurtig navigation" }),
-  ).toBeVisible();
-  await expect(page.locator(".mobile-dock")).toBeVisible();
+  await expect(page.locator(".workspace .topbar .mobile-menu")).toBeVisible();
+  await expect(page.locator(".mobile-dock")).toHaveCount(0);
+  await expect(page.locator(".main-content > .footer")).toHaveCSS("position", "static");
   await contained(page);
   await page.screenshot({
     path: `${examples}/dashboard-mobile.png`,

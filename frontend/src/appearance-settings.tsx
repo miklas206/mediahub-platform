@@ -209,7 +209,8 @@ export function AppearanceSettings({ compact = false }: { compact?: boolean }) {
       <form onSubmit={(event) => void save(event)}>
         <h2 className="appearance-section-label">{t("Navigation layout")}</h2>
         <p className="navigation-layout-help">
-          {t("Try a layout. Save to keep it, or discard to return.")}
+          <span className="navigation-desktop-help">{t("Try a layout. Save to keep it, or discard to return.")}</span>
+          <span className="navigation-phone-help">{t("On phones, the menu stays in the header. This choice applies to larger screens.")}</span>
         </p>
         <div
           className="navigation-layout-choices"

@@ -44,13 +44,22 @@ export function finishAppearanceSave(session: number) {
   listeners.forEach((listener) => listener());
 }
 
+// Do not write a phone override into account preferences or app launches.
+export const phoneLayout = "(max-width: 760px), (max-width: 1039px) and (max-height: 500px)";
+
+function applyNavigation() {
+  const value = preview === undefined ? saved : preview;
+  document.documentElement.dataset.navigation =
+    globalThis.matchMedia?.(phoneLayout).matches ? "sidebar" : value?.navigation || "sidebar";
+}
+
 export function applyAppearance() {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   for (const key of appliedKeys) root.style.removeProperty(key);
   appliedKeys = [];
   const value = preview === undefined ? saved : preview;
-  root.dataset.navigation = value?.navigation || "sidebar";
+  applyNavigation();
   delete root.dataset.look;
   delete root.dataset.appearanceMode;
   delete root.dataset.density;
@@ -118,6 +127,8 @@ export function clearAppearancePreview() {
 export function useAppearanceTheme() {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: light)");
+    const layout = window.matchMedia(phoneLayout);
+    layout.addEventListener("change", applyNavigation);
     const observer = new MutationObserver(applyAppearance);
     observer.observe(document.documentElement, {
       attributes: true,
@@ -127,6 +138,7 @@ export function useAppearanceTheme() {
     applyAppearance();
     return () => {
       observer.disconnect();
+      layout.removeEventListener("change", applyNavigation);
       media.removeEventListener("change", applyAppearance);
     };
   }, []);

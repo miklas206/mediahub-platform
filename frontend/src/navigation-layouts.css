@@ -17,7 +17,6 @@
 .navigation-layout-launcher b { left: 24px; top: 7px; height: 5px; width: 18px; background: var(--accent-bg); }
 :root[data-navigation]:not([data-navigation="sidebar"]) .sidebar,
 :root[data-navigation]:not([data-navigation="sidebar"]) .scrim,
-:root[data-navigation]:not([data-navigation="sidebar"]) .mobile-dock,
 :root[data-navigation]:not([data-navigation="sidebar"]) .topbar > .breadcrumb { display: none; }
 :root[data-navigation]:not([data-navigation="sidebar"]) .workspace { margin-left: 0; }
 :root[data-navigation]:not([data-navigation="sidebar"]) .topbar { position: sticky; top: 0; z-index: 40; }
@@ -128,39 +127,14 @@ html[data-navigation="dock-bottom"]:has(.app-shell) { scroll-padding-bottom: cal
   .topbar:has(.hub-back-link) .workspace-search-trigger :is(span,kbd) { display:none; }
 }
 @media (max-width: 760px) {
-  :root[data-navigation] .workspace .topbar {padding:8px 10px;gap:8px}
-  .workspace .mobile-brand, .workspace .shell-brand { min-height: 44px; align-content: center; }
+  .workspace .mobile-brand { min-height: 44px; align-content: center; }
   .workspace .topbar .brand { font-size: 17px; }
-  :root[data-look][data-navigation] .workspace .main-content > .footer {
-    flex-direction:row;
-    flex-wrap:wrap;
-    align-items:center;
-    padding:6px 12px;
-    gap:2px 8px;
-    font-size:10px;
-    min-height:30px;
-  }
-  :root[data-look][data-navigation="sidebar"] .workspace .main-content > .footer {
-    bottom:calc(69px + env(safe-area-inset-bottom));
-  }
-  :root[data-look][data-navigation]:not([data-navigation="sidebar"]) .workspace .main-content > .footer {
-    padding-bottom:calc(6px + env(safe-area-inset-bottom));
-  }
   .workspace .topbar:has(.hub-back-link) .brand { font-size: 16px; gap:4px; }
-  .workspace .topbar .topbar-right, .workspace .topbar .topbar-actions {gap:8px}
-  .workspace .topbar .topbar-actions {padding-left:0;border-left:0}
-  .workspace .topbar :is(.mobile-menu,.topbar-action,.topbar-account,.workspace-search-trigger,.shell-signout) {
+  .workspace .topbar :is(.mobile-menu,.topbar-action,.topbar-account,.workspace-search-trigger) {
     width:44px;
     min-height:44px;
     justify-content:center;
   }
-  :root[data-navigation=topbar] .shell-navigation-integrated {
-    padding-top:0;
-    border-top:0;
-    gap:8px;
-  }
-  :root[data-navigation=topbar] .shell-navigation-integrated a { min-height:44px; }
-  .shell-launcher summary { min-height:44px; }
 }
 @media (max-width: 389px) {
   .topbar:has(.hub-back-link) .brand > span { display:none; }
@@ -171,4 +145,86 @@ html[data-navigation="dock-bottom"]:has(.app-shell) { scroll-padding-bottom: cal
   .workspace .topbar .brand > span { display:none; }
   .workspace .topbar :is(.mobile-brand,.shell-brand) { min-width:44px; justify-content:center; }
   .workspace .topbar .brand { justify-content:center; }
+}
+
+/* A single top bar for phones in both orientations. The logo and account
+   remain shortcuts to Home and Settings. Version information ends the page. */
+.navigation-phone-help {display:none}
+@media (max-width:760px), (max-width:1039px) and (max-height:500px) {
+  .navigation-desktop-help {display:none}
+  .navigation-phone-help {display:inline}
+  :root[data-navigation=sidebar] .app-shell .workspace {margin-inline-start:0}
+  :root[data-navigation=sidebar] .workspace .topbar {
+    position:sticky;
+    top:0;
+    z-index:20;
+    min-height:60px;
+    height:auto;
+    padding:8px 10px;
+    gap:8px;
+  }
+  :root[data-navigation=sidebar] .workspace .topbar:has(.hub-back-link) {
+    padding-inline:clamp(8px, calc(50vw - 152px), 10px);
+  }
+  .workspace .breadcrumb {gap:8px}
+  .workspace .breadcrumb > :is(span,svg,strong) {display:none}
+  .workspace .breadcrumb .mobile-brand,
+  .workspace .breadcrumb .mobile-menu,
+  .app-shell .sidebar-close {display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+  .app-shell .sidebar-close,
+  .workspace .topbar :is(.mobile-menu,.topbar-action,.topbar-account,.workspace-search-trigger) {
+    min-width:44px;
+    min-height:44px;
+    justify-content:center;
+  }
+  .workspace .topbar .topbar-right, .workspace .topbar .topbar-actions {gap:8px}
+  .workspace .topbar .topbar-actions {padding-left:0;border-left:0}
+  :root[data-look][data-navigation] .workspace .main-content:has(> .footer) {
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  :root[data-look][data-navigation] .workspace .main-content > .footer {
+    position:static;
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    padding:10px 0;
+    margin-top:16px;
+    gap:4px 8px;
+    font-size:11px;
+    min-height:36px;
+    background:transparent;
+  }
+  :root[data-look][data-navigation=sidebar] .app-shell .sidebar {
+    z-index:32;
+    inset:0 auto 0 0;
+    height:100dvh;
+    width:min(280px,calc(100vw - 32px));
+    transform:translateX(-100%);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding-bottom:max(12px,env(safe-area-inset-bottom));
+  }
+  :root[data-look][data-navigation=sidebar] .app-shell .sidebar.open {transform:translateX(0)}
+  .app-shell .sidebar > nav {overflow:visible;flex:none}
+  .app-shell .sidebar-bottom {flex:none}
+  .app-shell .scrim {
+    display:block;
+    position:fixed;
+    inset:0;
+    z-index:31;
+    border:0;
+    border-radius:0;
+    background:#0008;
+  }
+  html:has(.app-shell .sidebar.open) {overflow:hidden}
+  .workspace .main-content :is(a,button,input,textarea,select,summary,[tabindex]) {scroll-margin-top:72px}
+}
+@media (min-width:761px) and (max-width:1039px) and (max-height:500px) {
+  :root[data-navigation=sidebar] .workspace .topbar .brand {font-size:17px}
+  :root[data-navigation=sidebar] .workspace .topbar .workspace-search-trigger {
+    width:44px;
+    padding:0;
+  }
+  .workspace .topbar .workspace-search-trigger :is(span,kbd),
+  .workspace .topbar .account-copy {display:none}
 }
