@@ -106,3 +106,34 @@ def test_seed_status_distinguishes_empty_queue_unavailable_client_and_unknown(
     assert status()["clientAvailable"] is None
     with svc.sessions() as db:
         assert not db.scalars(select(Setting).where(Setting.key.like("sso:session:%"))).all()
+
+
+def test_saved_domain_only_changes_browser_link(logged_in, monkeypatch):
+    configure(logged_in)
+    package = "org.mediahub.mediaseed"
+    config = logged_in.app.state.services.config
+    local = "https://192.168.1.50:18800"
+    public = "https://seed.example.com"
+    config.sso_app_urls[package] = local
+    config.operator_app_urls[package] = local
+    logged_in.put(
+        "/api/v1/app-settings/" + package, json={"externalUrl": public}
+    ).raise_for_status()
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if request.url.path == "/healthz":
+            return httpx.Response(200, json={"status": "healthy", "version": "0.1.47"})
+        assert request.headers["authorization"].startswith("Bearer ")
+        return httpx.Response(200, json={"checkedAt": time.time(), "ready": True, "torrents": []})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw)
+    )
+    status = logged_in.get("/api/v1/mediaseed/status").json()["data"]
+    assert status["openUrl"] == public + "/auth/hub/start"
+    assert status["clientAvailable"] is True
+    assert logged_in.get("/api/v1/app-overview").json()["data"]["mediaseed"]["status"] == "ok"
+    assert calls == [local + "/healthz", local + "/api/hub/overview", local + "/api/hub/overview"]

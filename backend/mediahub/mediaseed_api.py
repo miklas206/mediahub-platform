@@ -26,7 +26,9 @@ async def overview_for(request, user, package):
     try:
         from mediahub.sso import configured_app
 
-        origin = configured_app(svc, package)
+        # The saved browser domain may use a different CA. Keep scoped grants
+        # on the hub's configured HTTPS connection to the app.
+        origin = configured_app(svc, package, app_origin=svc.config.sso_app_urls.get(package))
         svc.auth.app_role(user["id"], package)
         with svc.sessions.begin() as db:
             db.execute(

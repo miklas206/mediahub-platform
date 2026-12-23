@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.123
+
+- MediaHub henter status for qBittorrent og oversigten fra MediaSeed og MediaVPN via den interne HTTPS-forbindelse. Dine genveje åbner stadig apps på de domæner, du har valgt.
+
 ## 0.6.122
 
 - På telefoner er logo, menu og kontoknapper samlet i én fast topbjælke. Versionsoplysningerne står nederst på siden.
