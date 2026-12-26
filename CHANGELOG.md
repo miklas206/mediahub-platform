@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.126
+
+- Kometa holder samlingskort ude af filmoversigten i Plex. Alle film kan stadig vælges enkeltvis. Find kategorier under Samlinger, og vis udvalgte rækker under Anbefalet og på ejerens forside. MediaHub viser, når Plex-serveren melder Plex Pass inaktivt.
+
 ## 0.6.125
 
 - Kometa opretter nu Plex-samlinger uden at kræve Radarr. Film, der mangler i biblioteket, bliver ikke hentet.

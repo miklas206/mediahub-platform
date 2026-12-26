@@ -73,8 +73,14 @@ class Kometa:
     async def status(self):
         plan = self.read()
         issue = None
+        plex_pass = None
         try:
-            _, libraries = await self.libraries()
+            policy, libraries = await self.libraries()
+            # Hub preferences may be saved even when Plex does not serve the rows.
+            with contextlib.suppress(DomainError, TimeoutError):
+                async with asyncio.timeout(2):
+                    server = await self.media.control.plex_get(policy, "/")
+                    plex_pass = {"1": True, "0": False}.get(server.get("myPlexSubscription"))
             if not libraries:
                 issue = "Opret et Plex-filmbibliotek med et entydigt navn."
             elif plan and plan["binding"] not in [lib["binding"] for lib in libraries.values()]:
@@ -95,6 +101,7 @@ class Kometa:
             "last": plan.get("last"),
             "phase": self.phase,
             "installed": installed,
+            "plexPass": plex_pass,
             "issue": issue,
         }
 

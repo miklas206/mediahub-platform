@@ -90,6 +90,10 @@ def test_new_and_existing_plex_stay_unchanged_until_run(tmp_path):
         rules = payload["collections"]["collections"]
         # Kometa requires the service for every Radarr field, even when false.
         assert not any(key.startswith("radarr_") for rule in rules.values() for key in rule)
+        assert all(rule["collection_mode"] == "hide" for rule in rules.values())
+        assert all(rule["visible_library"] == rule["visible_home"] for rule in rules.values())
+        assert all(rule["visible_shared"] is False for rule in rules.values())
+        assert rules["Transformers"]["visible_library"] is True
         assert rules["Transformers"]["collection_order"] == "release"
         assert rules["Transformers"]["tmdb_movie"] == IDS
         assert rules["Julefilm"]["visible_home"] == "range(12/01-12/31)"
@@ -188,3 +192,25 @@ def test_authenticated_tls_and_redacted_errors(tmp_path):
     assert client.get("http://embedded.mediahub" + url).status_code == 403
     reply = client.post(url, json={"action": "run", "key": "secret-text"})
     assert reply.status_code == 422 and "secret-text" not in reply.text
+
+
+@pytest.mark.parametrize(("flag", "expected"), [("0", False), ("1", True), (None, None)])
+def test_plex_pass_controls_row_guidance_without_blocking_collections(tmp_path, flag, expected):
+    async def check():
+        k = service(tmp_path)
+        original = k.media.control.plex_get.side_effect
+
+        def plex_get(policy, path):
+            if path != "/":
+                return original(policy, path)
+            if flag is None:
+                raise DomainError("plex_api_unavailable", "not available", 503)
+            return ElementTree.Element("MediaContainer", myPlexSubscription=flag)
+
+        k.media.control.plex_get.side_effect = plex_get
+        status = await k.status()
+        assert status["plexPass"] is expected
+        assert status["issue"] is None
+        assert status["libraries"] == [{"id": "1", "title": "Film"}]
+
+    asyncio.run(check())

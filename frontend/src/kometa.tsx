@@ -27,12 +27,12 @@ const rules = {
   new: ["Nye film", "Senest tilføjede film i Plex, nyeste først"],
   friday: [
     "Film til fredag aften",
-    "Op til 20 tilfældige film · kun på forsiden om fredagen",
+    "Op til 20 tilfældige film · vises som række om fredagen",
   ],
   atmos: ["Dolby Atmos", "Atmos i lydsporets titel eller filstien"],
   vision: ["4K Dolby Vision", "Titler med 4K og Dolby Vision i Plex"],
   imdb: ["IMDb Top 250", "I rækkefølge efter IMDb’s rangliste"],
-  christmas: ["Julefilm", "TMDB’s julefilm · kun på forsiden i december"],
+  christmas: ["Julefilm", "TMDB’s julefilm · vises som række i december"],
   custom: ["Min filmserie", "Dine TMDB-film i premiererækkefølge"],
 };
 type Rule = keyof typeof rules;
@@ -51,6 +51,7 @@ type Status = {
   libraries: { title: string; id: string }[];
   issue: string | null;
   installed: boolean | null;
+  plexPass?: boolean | null;
   phase: string | null;
   last: { state: string; started: string; message?: string } | null;
 };
@@ -193,6 +194,7 @@ export default function Kometa() {
   const dirty =
     !!key || JSON.stringify(status.settings) !== JSON.stringify(plan);
   const running = !!status.phase;
+  const rowsAvailable = status.plexPass === true;
   const blocked = !!busy || running;
   const problem =
     status.issue ||
@@ -296,9 +298,16 @@ export default function Kometa() {
             <span>{plan.collections.length}</span>
           </div>
           <p>
-            Åbn en samling for at ændre navn, regler og synlighed. Kun film fra
-            dit bibliotek kommer med.
+            Find kategorierne under Samlinger i Plex. Alle film viser kun film.
+            Åbn en samling her for at ændre navn, regler og synlighed.
           </p>
+          {!rowsAvailable && (
+            <p className="km-guide">
+              {status.plexPass === false
+                ? "Plex-serveren melder Plex Pass inaktivt. Kategorierne vises kun under Samlinger. Valg af rækker gemmes til senere."
+                : "Plex Pass kunne ikke bekræftes. Du kan stadig oprette samlinger."}
+            </p>
+          )}
           <fieldset disabled={blocked}>
             {plan.collections.map((c, i) => (
               <details
@@ -315,7 +324,7 @@ export default function Kometa() {
                     <strong>{c.name || "Uden navn"}</strong>
                     <p>{rules[c.rule][1]}</p>
                   </div>
-                  <small>{c.home ? "Forside" : "Samling"}</small>
+                  <small>{rowsAvailable && c.home ? "Række" : "Samling"}</small>
                 </summary>
                 <div className="km-edit">
                   <label>
@@ -394,7 +403,8 @@ export default function Kometa() {
                         checked={c.home}
                         onChange={(e) => update(i, { home: e.target.checked })}
                       />
-                      Vis på min Plex-forside
+                      Vis som række under Anbefalet og på min Plex-forside (Plex
+                      Pass)
                     </label>
                     <button
                       onClick={() =>
@@ -428,8 +438,9 @@ export default function Kometa() {
             </div>
           </fieldset>
           <p>
-            Rækker på forsiden kræver Plex Pass. Du kan ændre rækkernes
-            placering i Plex. Fjernede regler efterlader samlingen i Plex.
+            Rækker kræver Plex Pass. Alle med adgang til biblioteket kan se
+            rækkerne under Anbefalet. Andre brugeres forsider er uændrede.
+            Fjernede regler efterlader samlingen i Plex.
           </p>
         </section>
         <aside>
@@ -516,7 +527,8 @@ export default function Kometa() {
               </div>
               <p>
                 {plan.collections.length} samlinger ·{" "}
-                {plan.collections.filter((c) => c.home).length} på forsiden ·{" "}
+                {rowsAvailable &&
+                  `${plan.collections.filter((c) => c.home).length} valgt som rækker · `}
                 {plan.posters ? "med" : "uden"} plakatmærker
               </p>
               {problem ? (

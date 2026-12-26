@@ -100,6 +100,10 @@ def documents(settings, title):
             **builder,
             "collection_order": order,
             "sync_mode": "sync",
+            # Keep collection cards out of All Movies. Recommended and Home
+            # are separate Plex hubs and share the rule's seasonal schedule.
+            "collection_mode": "hide",
+            "visible_library": home,
             "visible_home": home,
             "visible_shared": False,
             "ignore_blank_results": True,
