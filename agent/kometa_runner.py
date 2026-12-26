@@ -103,7 +103,6 @@ def documents(settings, title):
             "visible_home": home,
             "visible_shared": False,
             "ignore_blank_results": True,
-            "radarr_add_missing": False,
         }
     library = {"library_name": title, "collection_files": [{"file": "/config/collections.yml"}]}
     if settings.posters:

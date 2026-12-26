@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.125
+
+- Kometa opretter nu Plex-samlinger uden at kræve Radarr. Film, der mangler i biblioteket, bliver ikke hentet.
+
 ## 0.6.124
 
 - Åbn Kometa fra Plex-kortet. Vælg mellem otte samlinger, redigér reglerne og opret egne filmserier i premiererækkefølge. Transformers indeholder de syv film fra 2007 til 2023, inklusive Bumblebee.

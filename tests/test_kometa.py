@@ -88,6 +88,8 @@ def test_new_and_existing_plex_stay_unchanged_until_run(tmp_path):
         assert payload["token"] == "private-token" and cid == "f" * 64
         assert "overlay_files" not in payload["config"]["libraries"]["Film"]
         rules = payload["collections"]["collections"]
+        # Kometa requires the service for every Radarr field, even when false.
+        assert not any(key.startswith("radarr_") for rule in rules.values() for key in rule)
         assert rules["Transformers"]["collection_order"] == "release"
         assert rules["Transformers"]["tmdb_movie"] == IDS
         assert rules["Julefilm"]["visible_home"] == "range(12/01-12/31)"
