@@ -224,7 +224,12 @@ export function AppSettingsPage({
               )}
             </div>
           </section>
-          {packageId === "org.mediahub.plex" && <PlexLibrarySettings />}
+          {packageId === "org.mediahub.plex" && (
+            <>
+              <Link className="button-link" to="/store/kometa">Kometa · Samlinger og plakater</Link>
+              <PlexLibrarySettings />
+            </>
+          )}
           <AppStorageSettings packageId={packageId} />
           {!embedded && (
             <AppControlPanel

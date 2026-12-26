@@ -101,7 +101,9 @@ class AgentClient:
                 transport=transport,
                 timeout=(
                     (150 if method != "GET" else 20)
-                    if path.startswith(("/v1/plex/libraries", "/v1/plex/library-folders"))
+                    if path.startswith(
+                        ("/v1/plex/libraries", "/v1/plex/library-folders", "/v1/plex/kometa")
+                    )
                     else (180 if method != "GET" else 20)
                     if path.startswith("/v1/apps/") and path.endswith("/resources")
                     else 900

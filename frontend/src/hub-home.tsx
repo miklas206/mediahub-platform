@@ -696,6 +696,11 @@ export function HubHome({
                     </Link>
                   )}
                 </div>
+                {administrator && entry.id === "org.mediahub.plex" && entry.runtimeAppId && (
+                  <Link className="hub-card-extension" to="/store/kometa">
+                    Kometa · Samlinger og plakater
+                  </Link>
+                )}
                 {entry.extensionPath && (
                   <Link className="hub-card-extension" to={entry.extensionPath}>
                     {t("Plex extension: GPU Transcoder")}

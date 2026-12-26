@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.124
+
+- Åbn Kometa fra Plex-kortet. Vælg mellem otte samlinger, redigér reglerne og opret egne filmserier i premiererækkefølge. Transformers indeholder de syv film fra 2007 til 2023, inklusive Bumblebee.
+- Gem opsætningen med din TMDB-nøgle og start manuelt eller på et fast klokkeslæt. Daglig kørsel og mærker på plakater er slået fra ved start. Rækker på Plex-forsiden kræver Plex Pass.
+
 ## 0.6.123
 
 - MediaHub henter status for qBittorrent og oversigten fra MediaSeed og MediaVPN via den interne HTTPS-forbindelse. Dine genveje åbner stadig apps på de domæner, du har valgt.

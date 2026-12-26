@@ -14,6 +14,7 @@ import {
 } from "react";
 import { ShellNavigation } from "./shell-navigation";
 import { ThemeNavIcon } from "./theme-nav-icon";
+const Kometa = lazy(() => import("./kometa"));
 const ReferenceOverview = lazy(() => import("./reference-overview").then(module => ({default: module.ReferenceOverview})));
 import { serviceSnapshots } from "./service-snapshots";
 import { NotificationPopup } from "./notification-popup";
@@ -803,6 +804,7 @@ export function Shell({
                     element={<FjordHubUninstallPage />}
                   />
                   <Route path="/store" element={<Navigate to="/" replace />} />
+                  <Route path="/store/kometa" element={user.role === "administrator" ? <Kometa /> : <Navigate to="/" replace />} />
                   <Route path="/store/mediaupload" element={user.role === "administrator" ? <PackageSetup app="mediaupload" /> : <Navigate to="/" replace />} />
                   <Route path="/store/video-downloader" element={user.role === "administrator" ? <PackageSetup app="video-downloader" /> : <Navigate to="/" replace />} />
                   <Route path="/store/mediavpn" element={<MediaVPNSetupPage />} />

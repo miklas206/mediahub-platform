@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MediaHub API",
-    "version": "0.6.123"
+    "version": "0.6.124"
   },
   "paths": {
     "/api/v1/users": {
@@ -4882,6 +4882,56 @@
         }
       }
     },
+    "/api/v1/plex/kometa": {
+      "get": {
+        "summary": "Kometa Status",
+        "operationId": "kometa_status_api_v1_plex_kometa_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Kometa Command",
+        "operationId": "kometa_command_api_v1_plex_kometa_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KometaCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/apps/{app_id}/plex/recent-media": {
       "get": {
         "summary": "Recent Media",
@@ -9493,6 +9543,52 @@
         ],
         "title": "ClientImport"
       },
+      "Collection": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "popular",
+              "new",
+              "friday",
+              "atmos",
+              "vision",
+              "transformers",
+              "imdb",
+              "christmas",
+              "custom"
+            ],
+            "title": "Rule"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 70,
+            "minLength": 1,
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} &'\u2019.()!+-]*$",
+            "title": "Name"
+          },
+          "home": {
+            "type": "boolean",
+            "title": "Home",
+            "default": true
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rule",
+          "name"
+        ],
+        "title": "Collection"
+      },
       "ConfigValues": {
         "properties": {
           "values": {
@@ -10419,6 +10515,105 @@
           "address"
         ],
         "title": "Invitation"
+      },
+      "KometaCommand": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "save",
+              "run",
+              "stop",
+              "forget"
+            ],
+            "title": "Action"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KometaSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "KometaCommand"
+      },
+      "KometaSettings": {
+        "properties": {
+          "library": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,9}$",
+            "title": "Library"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/Collection"
+            },
+            "type": "array",
+            "maxItems": 24,
+            "minItems": 1,
+            "title": "Collections"
+          },
+          "daily": {
+            "type": "boolean",
+            "title": "Daily",
+            "default": false
+          },
+          "hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Hour",
+            "default": 4
+          },
+          "posters": {
+            "type": "boolean",
+            "title": "Posters",
+            "default": false
+          },
+          "recentDays": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Recentdays",
+            "default": 90
+          },
+          "maxMinutes": {
+            "type": "integer",
+            "maximum": 300.0,
+            "minimum": 60.0,
+            "title": "Maxminutes",
+            "default": 120
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "library",
+          "collections"
+        ],
+        "title": "KometaSettings"
       },
       "LibraryKey": {
         "properties": {

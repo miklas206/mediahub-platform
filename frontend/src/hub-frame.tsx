@@ -8,6 +8,7 @@ import type { HubEntry } from "./hub-home";
 const installationNames: Record<string, string> = {
   "/store/mediaseed": "MediaSeed",
   "/store/mediavpn": "MediaVPN",
+  "/store/kometa": "Kometa",
   "/store/mediaupload": "MediaUpload",
   "/store/video-downloader": "Video Downloader",
   "/store/fjordhub": "FjordHub",

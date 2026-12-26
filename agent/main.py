@@ -21,6 +21,7 @@ from mediahub.apps.containers import (
     ContainerInstallRequest,
     ContainerRemoval,
 )
+from mediahub.apps.kometa import KometaCommand
 from mediahub.apps.library import AgentLibraryRequest, LibraryKey
 from mediahub.apps.manifest import DeviceRequirement
 from mediahub.apps.plex import (
@@ -55,6 +56,7 @@ from agent.devices import device_report
 from agent.discovery import discovery_report
 from agent.fixtures import containers
 from agent.gpu_setup import GPUSetup
+from agent.kometa import Kometa
 from agent.plex_control import PlexControl
 from agent.plex_gpu import PlexGPU
 from agent.plex_media import PlexMedia
@@ -271,6 +273,7 @@ def create_agent(config: AgentConfig | None = None):
     locations = LocationService(control)
     plex = PlexControl(config.plex_policy_file, config.docker_socket)
     plex_media = PlexMedia(plex)
+    kometa = Kometa(plex_media, config.state_dir)
     plex_runtime = PlexRuntime(plex, config.plex_install_policy_file, config.state_dir)
     plex_gpu = PlexGPU(plex_runtime)
     if config.plex_install_policy_file:
@@ -310,7 +313,12 @@ def create_agent(config: AgentConfig | None = None):
             control.monitor_task = asyncio.create_task(control.monitor())
         if config.plex_policy_file:
             plex.monitor_task = asyncio.create_task(plex.monitor())
+        scheduler = asyncio.create_task(kometa.monitor())
         yield
+        scheduler.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await scheduler
+        await kometa.cancel()
         shared_monitor.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await shared_monitor
@@ -613,6 +621,14 @@ def create_agent(config: AgentConfig | None = None):
     @app.get("/v1/plex/artwork/{rating_key}")
     async def plex_artwork(rating_key: str):
         return await plex_media.artwork(rating_key)
+
+    @app.get("/v1/plex/kometa", dependencies=[Depends(secure_workflow)])
+    async def kometa_status():
+        return await kometa.status()
+
+    @app.post("/v1/plex/kometa", dependencies=[Depends(secure_workflow)])
+    async def kometa_action(body: KometaCommand):
+        return await kometa.command(body)
 
     @app.get("/v1/plex/account", dependencies=[Depends(secure_workflow)])
     async def plex_account_status():

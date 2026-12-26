@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 
 from mediahub.api import administrator, result, services
+from mediahub.apps.kometa import KometaCommand
 from mediahub.apps.plex import (
     PlexAccountClaim,
     PlexInstallation,
@@ -197,3 +198,16 @@ async def remove_library(identifier: str, body: PlexLibraryRemove, request: Requ
             "DELETE", "/v1/plex/libraries/" + identifier, body.model_dump()
         )
     )
+
+
+@router.get("/kometa")
+async def kometa_status(request: Request):
+    return result(await account_target(request).request("GET", "/v1/plex/kometa"))
+
+
+@router.post("/kometa")
+async def kometa_command(request: Request, body: KometaCommand):
+    data = body.model_dump()
+    if body.key:
+        data["key"] = body.key.get_secret_value()
+    return result(await account_target(request).request("POST", "/v1/plex/kometa", data))
